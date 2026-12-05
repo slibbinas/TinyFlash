@@ -204,35 +204,83 @@
       return Array.prototype.map.call(new Uint8Array(h), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
     });
   }
-  function checkBackup() {
-    var fs = Array.prototype.slice.call($("bkFiles").files), out = $("bkCheck");
+  // Kopijos patikra: dydis = flash dydis, SHA-256 = paso, ne kito produkto, MAC = prijungto irenginio (jei prijungta).
+  // Grazina { ok, warn, msg, bytes, name, fw }; ta pacia naudoja ir rodymas, ir grazinimas.
+  function backupVerdict() {
+    var fs = Array.prototype.slice.call($("bkFiles").files);
     var bin = fs.filter(function (f) { return /\.bin$/i.test(f.name); })[0];
     var js = fs.filter(function (f) { return /\.json$/i.test(f.name); })[0];
-    if (!bin) { out.className = "check bad"; out.textContent = fs.length ? "✗ Pick the backup .bin file." : ""; return; }
-    Promise.all([readFile(bin), js ? js.text().then(JSON.parse).catch(function () { return "bad"; }) : null]).then(function (x) {
-      var b = x[0], pass = x[1], need = SIZES[cur.flash.size];
-      if (b.length !== need) {
-        out.className = "check bad";
-        out.textContent = "✗ " + bin.name + " is " + mb(b.length) + ", a " + cur.name + " backup is exactly " + fsz() + ".";
-        return;
+    if (!bin) return Promise.resolve(fs.length ? { ok: false, msg: "Pick the backup .bin file." } : null);
+    return Promise.all([readFile(bin), js ? js.text().then(JSON.parse).catch(function () { return "bad"; }) : null]).then(function (x) {
+      var b = x[0], pass = x[1], v = { ok: true, bytes: b, name: bin.name };
+      if (b.length !== SIZES[cur.flash.size]) {
+        v.ok = false; v.msg = bin.name + " is " + mb(b.length) + ", a " + cur.name + " backup is exactly " + fsz() + ".";
+        return v;
       }
       return sha256hex(b).then(function (h) {
-        var s = "✓ " + bin.name + ": full " + fsz() + " backup", ok = true;
-        var w = whatFirmware(b, appDesc(b, 0x10000));
-        if (w) s += ", contains " + w.text;
-        if (w && w.other) { ok = false; s = "✗ " + bin.name + " holds " + w.text + " - pick " + profiles[w.id].name + " above"; }
-        if (pass === "bad") { ok = false; s = "✗ The .json passport can't be read"; }
-        else if (pass) {
-          if (pass.sha256 && pass.sha256.toLowerCase() !== h) { ok = false; s = "✗ The backup doesn't match its passport (SHA-256 differs) - the file is damaged or from another backup"; }
-          else s += ", matches its passport (made " + (pass.date || "?") + ", MAC " + (pass.mac || "?") + ")";
-        } else s += ". No passport - can't check it's from this device";
-        out.className = "check " + (ok ? "ok" : "bad");
-        out.textContent = s + ".";
+        var s = bin.name + ": full " + fsz() + " backup", w = whatFirmware(b, appDesc(b, 0x10000));
+        v.fw = w;
         log("Backup " + bin.name + " sha256 " + h);
+        if (w) s += ", contains " + w.text;
+        if (w && w.other) { v.ok = false; v.msg = bin.name + " holds " + w.text + " - pick " + profiles[w.id].name + " above."; return v; }
+        if (pass === "bad") { v.ok = false; v.msg = "The .json passport can't be read."; return v; }
+        if (pass && pass.sha256 && pass.sha256.toLowerCase() !== h) {
+          v.ok = false; v.msg = "The backup doesn't match its passport (SHA-256 differs) - the file is damaged or from another backup."; return v;
+        }
+        if (!pass) { v.warn = true; s += ". No passport - can't check it's from this device"; }
+        else {
+          s += ", matches its passport (made " + (pass.date || "?") + ", MAC " + (pass.mac || "?") + ")";
+          if (dev && pass.mac && pass.mac.toLowerCase() !== String(dev.mac).toLowerCase()) {
+            v.warn = true; s += ". It was made on ANOTHER device (connected: MAC " + dev.mac + ")";
+          }
+        }
+        v.msg = s + ".";
+        return v;
       });
     });
   }
+  function checkBackup() {
+    var out = $("bkCheck");
+    backupVerdict().then(function (v) {
+      if (!v) { out.textContent = ""; return; }
+      out.className = "check " + (!v.ok ? "bad" : v.warn ? "warn" : "ok");
+      out.textContent = (!v.ok ? "✗ " : v.warn ? "! " : "✓ ") + v.msg;
+    });
+  }
 
+  // ---- Grazinimas: visa kopija atgal nuo 0x0 (ir nustatymai, kokie buvo kopijoje) ----
+  function restore() {
+    if (!dev || busy) return;
+    var CANCEL = "cancelled", label = "";
+    setBusy(true);
+    backupVerdict().then(function (v) {
+      if (!v) throw new Error("Pick the backup .bin file (and its .json passport).");
+      if (!v.ok) throw new Error(v.msg);
+      label = v.name;
+      if (v.warn && !confirm(v.msg + "\n\nRestore it anyway?")) throw new Error(CANCEL);
+      if (!confirm("Restore " + v.name + (v.fw ? " (" + v.fw.text + ")" : "") + " to " + cur.name + " (MAC " + dev.mac + ")?\n" +
+        "Everything on the device is replaced, settings too, by what the backup holds. " + mb(v.bytes.length) +
+        ".\n\nDon't unplug the device until it is done.")) throw new Error(CANCEL);
+      log("Restoring " + v.name + ": " + mb(v.bytes.length) + " at 0x0");
+      var t0 = Date.now();
+      return dev.loader.writeFlash({
+        fileArray: [{ data: v.bytes, address: 0 }], flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: false, compress: true,
+        calculateMD5Hash: md5hex,
+        reportProgress: function (i, done, all) { state("Restoring: " + Math.floor(done * 100 / all) + " %"); },
+      }).then(function () { log("Restored and verified in " + Math.round((Date.now() - t0) / 1000) + " s."); });
+    }).then(function () {
+      return disconnect(true, "✓ " + label + " restored and verified. The device restarts now.");
+    }).catch(function (e) {
+      var msg = e && e.message ? e.message : String(e);
+      if (msg === CANCEL) { log("Restore cancelled."); setBusy(false); state("Restore cancelled - nothing was written."); return; }
+      log("Restore failed: " + msg);
+      if (dev && /write|flash|timeout|MD5/i.test(msg)) {
+        return disconnect(true, "✗ Restore failed: " + msg + " Connect and restore again before using the device.");
+      }
+      setBusy(false);
+      state("✗ " + msg);
+    });
+  }
 
   // ---- Diegimas (laida per /gh tarpininka arba failas diske) ----
   // MD5 (RFC 1321): esptool-js tikrina irasyta turini tik tada, kai jam duodama sinchronine MD5 funkcija.
@@ -356,7 +404,7 @@
     busy = b;
     $("connect").disabled = b;
     $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
-    document.querySelectorAll('[data-panel="backup"] .need-conn, [data-panel="install"] .need-conn').forEach(function (x) { x.disabled = b || !dev; });
+    document.querySelectorAll('.panel .need-conn').forEach(function (x) { x.disabled = b || !dev; });
   }
   function lib() {
     return esp ? Promise.resolve(esp) : import("/vendor/esptool-js-0.7.1.js").then(function (m) { esp = m; return m; });
@@ -523,6 +571,7 @@
     $("connect").addEventListener("click", connect);
     document.querySelector('[data-panel="backup"] .need-conn').addEventListener("click", backup);
     document.querySelector('[data-panel="install"] .need-conn').addEventListener("click", install);
+    document.querySelector('[data-panel="restore"] .need-conn').addEventListener("click", restore);
     window.addEventListener("beforeunload", function (e) { if (busy) { e.preventDefault(); e.returnValue = ""; } });
     $("copyLog").addEventListener("click", function () { navigator.clipboard.writeText($("log").textContent); });
 
