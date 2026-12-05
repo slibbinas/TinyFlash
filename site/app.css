@@ -116,9 +116,8 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .bklist .none { border-left: 3px solid var(--line); background: var(--soft); border-radius: 8px; padding: 8px 12px; color: var(--muted); font-size: 15px; }
 #bkDir { padding: 8px 16px; font-size: 15px; border-color: color-mix(in srgb, var(--fg) 30%, transparent); }
 
-/* Connect eilute (K2, V 2026-12-05) ir staciakampiai mygtukai visoje ekosistemoje (V: „staciakampiai tai mygtukai bus“).
+/* Connect eilute (K2, V 2026-12-05). Mygtukai - piliules, kaip dauguma TinyOwl puslapiu (V atsauke staciakampius).
    Isvaizda - „TinyOwl svetaines“: klases ir id palikti. */
-.btn, .btn2, button.btn { border-radius: 10px; }
 .conn { display: flex; align-items: center; gap: 14px; }
 .dev-ic { width: 52px; height: 52px; border-radius: 12px; flex: none; filter: grayscale(1); opacity: .5; transition: filter .2s, opacity .2s; }
 .dev-ic.on { filter: none; opacity: 1; }
@@ -130,7 +129,7 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .conn-st { font-size: 14px; font-weight: 600; color: var(--muted); }
 .conn-st.ok { color: var(--ok); }
 .conn > .btn, .btn-dis { flex: none; min-width: 120px; }
-.btn-dis { background: none; border: 1.5px solid var(--bad); color: var(--bad); font: inherit; font-weight: 600; border-radius: 10px; padding: 7px 16px; min-height: 40px; cursor: pointer; }
+.btn-dis { background: none; border: 1.5px solid var(--bad); color: var(--bad); font: inherit; font-weight: 600; border-radius: 99px; padding: 7px 16px; min-height: 40px; cursor: pointer; }
 .btn-dis:disabled { opacity: .45; cursor: not-allowed; }
 #connState { display: block; font-size: 13px; margin-top: 2px; }
 /* Telefone mygtukas atskiroje eilutėje po įrenginiu, kad tekstas nebūtų suspaustas į siaurą stulpelį. */
