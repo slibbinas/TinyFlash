@@ -53,7 +53,12 @@
   }
 
   function select(id, push) {
+    var changed = cur && cur.id !== id;
     cur = profiles[id];
+    if (changed) {
+      log("Selected " + cur.name + ".");
+      if (buildsMissing[id]) log("Version list of " + cur.name + " is not published yet - versions are shown only for published releases.");
+    }
     drawPicker();
     $("devWarn").hidden = !cur.warning;
     $("devWarn").textContent = cur.warning || "";
@@ -128,6 +133,8 @@
     if (b[d] === 0x32 && b[d + 1] === 0x54 && b[d + 2] === 0xCD && b[d + 3] === 0xAB) a.elfSha = hex(b.subarray(off + 0xB0, off + 0xD0));
     return a;
   }
+  // Versiju sarasas kraunamas visiems produktams (kito produkto atvaizdui atpazinti), bet zurnale minimas tik pasirinkto.
+  var buildsMissing = {};
   function loadBuilds() {
     order.forEach(function (id) {
       var u = profiles[id].identify && profiles[id].identify.builds;
@@ -135,7 +142,7 @@
       builds[id] = {};
       fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(function (m) { builds[id] = m; })
-        .catch(function () { log("Build list of " + profiles[id].name + " not reachable yet."); });
+        .catch(function () { buildsMissing[id] = true; if (cur && cur.id === id) log("Version list of " + cur.name + " is not published yet - versions are shown only for published releases."); });
     });
   }
   // Kieno firmware: musu laidos (bet kurio produkto builds.json) arba gamyklinis pagal zyme.
