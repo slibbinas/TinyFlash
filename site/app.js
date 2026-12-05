@@ -422,8 +422,25 @@
   }
   var COPY_LOG = { label: "Copy log", fn: function () { copyLog(this); } };
 
+  // Apsauga nuo isejimo (V 2026-12-05): kol rasoma ar skaitoma, ekranas neuzgesta (Wake Lock), o uzdarant
+  // ar perkraunant puslapi narsykle klausia (beforeunload). Nuorodos i kitus adresus visada atsiveria naujoje
+  // korteleje, kad paspaudus „Manual“ ar „Releases“ rysys su irenginiu nenutruktu.
+  var wake = null;
+  function keepAwake(on) {
+    if (!navigator.wakeLock) return;
+    if (on && !wake && document.visibilityState === "visible") {
+      navigator.wakeLock.request("screen").then(function (w) {
+        wake = w;
+        w.addEventListener("release", function () { if (wake === w) wake = null; });
+        if (!busy) keepAwake(false);
+      }).catch(function () {});
+    } else if (!on && wake) {
+      var w = wake; wake = null; w.release().catch(function () {});
+    }
+  }
   function setBusy(b) {
     busy = b;
+    keepAwake(b);
     $("connect").disabled = b;
     $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
     document.querySelectorAll(".panel .need-conn").forEach(function (x) { x.disabled = b || !dev; });
@@ -849,6 +866,16 @@
     $("inBtn").addEventListener("click", install);
     $("rsBtn").addEventListener("click", restore);
     window.addEventListener("beforeunload", function (e) { if (busy) { e.preventDefault(); e.returnValue = ""; } });
+    document.addEventListener("visibilitychange", function () { if (busy && document.visibilityState === "visible") keepAwake(true); });
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a[href]");
+      if (!a || a.hasAttribute("download")) return;
+      var u;
+      try { u = new URL(a.href, location.href); } catch (x) { return; }
+      if (u.host === location.host) return;
+      a.target = "_blank";
+      a.rel = "noopener";
+    });
     $("copyLog").addEventListener("click", function () { copyLog(this); });
     $("logBox").addEventListener("toggle", function () { $("log").hidden = !$("logBox").open; if ($("logBox").open) $("log").scrollTop = $("log").scrollHeight; });
 
