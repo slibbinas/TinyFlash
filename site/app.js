@@ -15,6 +15,16 @@
     logLines++;
     $("logInfo").textContent = " · " + logLines + (logLines === 1 ? " line" : " lines");
   }
+  // Naujas etapas (kitas produktas ar naujas prisijungimas, V 2026-12-05): zurnalas, „error“ ir eiluciu skaicius is naujo,
+  // kad sena klaida neliktu prie naujo bandymo. Ankstesni irasus galima nusikopijuoti pries tai.
+  function clearLog() {
+    $("log").textContent = "";
+    logLines = 0;
+    $("logInfo").textContent = "";
+    $("logErr").hidden = true;
+    $("logBox").open = false;
+    $("log").hidden = true;
+  }
   // Klaida: zurnalas atsiveria pats ir nuslenka iki paskutines eilutes, eiluteje raudonas „error“.
   function logError() {
     $("logErr").hidden = false;
@@ -57,6 +67,10 @@
     var changed = cur && cur.id !== id;
     cur = profiles[id];
     if (changed) {
+      clearLog();
+      clearResult();
+      slow = false;
+      state(IDLE_TEXT);
       log("Selected " + cur.name + ".");
       if (buildsMissing[id]) log("Version list of " + cur.name + " is not published yet - versions are shown only for published releases.");
     }
@@ -641,6 +655,10 @@
     var port, baud = slow ? cur.usb.baudSafe : cur.usb.baud;
     navigator.serial.requestPort().then(function (p) {
       port = p;
+      clearLog();
+      log(cur.name + ": connecting" + (slow ? " at the slower " + baud + " baud" : "") + ".");
+      // Kopiju sarasas zymi „this device“ pagal prijungto MAC - naujam prisijungimui ji reikia rinkti is naujo.
+      bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = ""; $("bkCheck").textContent = "";
       clearResult();
       setBusy(true);
       state("Connecting…");
