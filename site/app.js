@@ -93,7 +93,7 @@
       u.searchParams.delete("product");
       history.replaceState(null, "", u.href);
     }
-    $("fwCheck").textContent = ""; $("bkCheck").textContent = ""; bkSeq++;
+    $("fwCheck").textContent = ""; $("bkCheck").textContent = ""; bkSeq++; bkOk = null;
     $("fwFile").value = ""; $("bkFiles").value = "";
     bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = "";
     releases = [];
@@ -297,7 +297,7 @@
       var ul = $("bkList");
       ul.innerHTML = "";
       ul.hidden = false;
-      bkChosen = null;
+      bkChosen = null; bkSeq++; bkOk = null;
       $("bkCheck").textContent = "";
       labels();
       if (!rows.length) {
@@ -361,11 +361,14 @@
       });
     });
   }
-  var bkSeq = 0;
+  var bkSeq = 0, bkOk = null; // bkOk: paskutines kopijos patikros rezultatas (null - nepasirinkta ar tikrinama)
   function checkBackup() {
     var out = $("bkCheck"), my = ++bkSeq;
+    bkOk = null;
     backupVerdict().then(function (v) {
       if (my !== bkSeq) return;
+      bkOk = !!(v && v.ok);
+      lockButtons();
       if (!v) { out.textContent = ""; return; }
       out.className = "check " + (!v.ok ? "bad" : v.warn ? "warn" : "ok");
       out.textContent = (!v.ok ? "✗ " : v.warn ? "! " : "✓ ") + v.msg;
@@ -476,10 +479,17 @@
     if (full && !keep) return "Full image, " + mb(size) + ' · <span class="bad">WiFi and settings are erased</span>';
     return (full ? "App only" : "App image, " + mb(size)) + ' · <span class="ok">settings kept</span>';
   }
-  // Veiksmai - tik prisijungus ir ne darbo metu; Restore - tik pasirinkus kopija (V 2026-12-05: be jos rode klaida).
+  // Veiksmai - tik prisijungus ir ne darbo metu. Install ir Restore - tik kai yra ka irasyti ir patikra praejo
+  // (V 2026-12-05: be pasirinktos kopijos Restore rode klaida).
   function lockButtons() {
     document.querySelectorAll(".panel .need-conn").forEach(function (x) { x.disabled = busy || !dev; });
-    if (!bkChosen && !backupFiles().bin) $("rsBtn").disabled = true;
+    var inOk;
+    if (document.querySelector('input[name="src"]:checked').value === "file") {
+      var f = $("fwFile").files[0];
+      inOk = !!(f && fwSeen && fwSeen.f === f && fwSeen.r.ok);
+    } else inOk = releases.some(function (x) { return String(x.id) === $("relSel").value; });
+    if (!inOk) $("inBtn").disabled = true;
+    if (bkOk !== true) $("rsBtn").disabled = true;
   }
   function labels() {
     if (!cur) return;
@@ -714,7 +724,7 @@
       clearLog();
       log(cur.name + ": connecting" + (slow ? " at the slower " + baud + " baud" : "") + ".");
       // Kopiju sarasas zymi „this device“ pagal prijungto MAC - naujam prisijungimui ji reikia rinkti is naujo.
-      bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = ""; $("bkCheck").textContent = ""; $("bkFiles").value = ""; bkSeq++;
+      bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = ""; $("bkCheck").textContent = ""; $("bkFiles").value = ""; bkSeq++; bkOk = null;
       clearResult();
       setBusy(true);
       state("Connecting…");
