@@ -55,7 +55,10 @@
 <div class="panel" data-panel="backup">
   <p>Reads the whole <b class="fsz"></b> flash and saves it to your computer, together with a small <code>.json</code> passport: chip, MAC address, flash size, SHA-256 and the firmware it found.</p>
   <p class="note warn">The backup holds your WiFi name and password. Keep it on your computer, don't post it anywhere.</p>
-  <button type="button" class="btn need-conn" id="bkBtn" disabled>Choose folder and back up</button>
+  <div class="act">
+    <button type="button" class="btn need-conn" id="bkBtn" disabled>Back up</button>
+    <div class="act-t"><b id="bkT"></b><span class="act-s" id="bkS"></span></div>
+  </div>
 </div>
 
 <div class="panel" data-panel="install" hidden>
@@ -76,7 +79,10 @@
     <p class="check" id="fwCheck"></p>
   </div>
   <label class="keep"><input type="checkbox" id="keep" disabled> Keep my settings (update the app only) <span class="muted">- available when the device already runs this firmware</span></label>
-  <button type="button" class="btn need-conn" id="inBtn" disabled>Install</button>
+  <div class="act">
+    <button type="button" class="btn need-conn" id="inBtn" disabled>Install</button>
+    <div class="act-t"><b id="inT"></b><span class="act-s" id="inS"></span></div>
+  </div>
 </div>
 
 <div class="panel" data-panel="restore" hidden>
@@ -85,7 +91,10 @@
   <ul id="bkList" class="bklist" hidden></ul>
   <p id="bkPick" hidden>Pick the backup <code>.bin</code> and its <code>.json</code> passport together (hold Ctrl): <input type="file" id="bkFiles" accept=".bin,.json" multiple></p>
   <p class="check" id="bkCheck"></p>
-  <button type="button" class="btn need-conn" id="rsBtn" disabled>Restore this backup</button>
+  <div class="act">
+    <button type="button" class="btn need-conn" id="rsBtn" disabled>Restore</button>
+    <div class="act-t"><b id="rsT"></b><span class="act-s" id="rsS"></span></div>
+  </div>
 </div>
 </div>
 

@@ -230,8 +230,10 @@
   }
   function readFile(f) { return f.arrayBuffer().then(function (x) { return new Uint8Array(x); }); }
 
+  var fwSeen = null; // paskutines failo patikros rezultatas: { f, r } - veiksmo eilutes santraukai
   function checkFw() {
     var f = $("fwFile").files[0], out = $("fwCheck");
+    fwSeen = null;
     if (!f) { out.textContent = ""; return; }
     var pid = cur.id;
     readFile(f).then(function (b) {
@@ -241,6 +243,8 @@
         out.className = "check " + (!r.ok ? "bad" : r.warn ? "warn" : "ok");
         out.textContent = (!r.ok ? "✗ " : r.warn ? "! " : "✓ ") + f.name + ": " + s;
         log("File " + f.name + " (" + b.length + " B): " + s);
+        fwSeen = { f: f, r: r };
+        labels();
       });
     });
   }
@@ -255,7 +259,7 @@
   // ---- Kopijos pasirinkimas: aplankas su kopiju sarasu (V 2026-12-05: du failus zymeti su Ctrl - neaisku) ----
   // Narsykle is vieno pasirinkto failo gretimo neperskaito, tad renkamas aplankas: randami .bin, kuriu dydis = flash
   // dydis, ir ju pasai (tas pats vardas, .json). Kito irenginio ar produkto kopijos rodomos, bet pasirinkti negalima.
-  var bkChosen = null; // { bin: File, json: File|null }
+  var bkChosen = null; // { bin: File, json: File|null, when: string }
   function chooseBackupFolder() {
     window.showDirectoryPicker({ id: "tinyflash-backup", mode: "read" }).then(function (dir) {
       var files = {};
@@ -295,6 +299,7 @@
       ul.hidden = false;
       bkChosen = null;
       $("bkCheck").textContent = "";
+      labels();
       if (!rows.length) {
         ul.innerHTML = "<li class=\"none\">No " + esc(fsz()) + " backups in folder „" + esc(dirName) + "“.</li>";
         return;
@@ -312,8 +317,9 @@
         b.innerHTML = "<b>" + esc(when) + "</b><span>" + esc(who) + (p && p.firmware ? " · " + esc(p.firmware) : "") + "</span><small>" + esc(r.name) + "</small>";
         b.addEventListener("click", function () {
           ul.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
-          bkChosen = { bin: r.bin, json: r.json };
+          bkChosen = { bin: r.bin, json: r.json, when: when };
           checkBackup();
+          labels();
         });
         li.appendChild(b);
         ul.appendChild(li);
@@ -463,17 +469,33 @@
     document.querySelectorAll(".panel").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
     clearResult();
   }
-  // Mygtuku tekstai sako, kas bus (ne „Save backup“, o „Choose folder and back up“).
+  // Veiksmo eilutes (B, V 2026-12-05): mygtuku tekstai pastovus, o santrauka salia sako, kas bus padaryta.
+  function summary(id, title, sub) { $(id + "T").textContent = title; $(id + "S").innerHTML = sub; }
+  function wipeText(full, size) {
+    var keep = $("keep").checked;
+    if (full && !keep) return "Full image, " + mb(size) + ' · <span class="bad">WiFi and settings are erased</span>';
+    return (full ? "App only" : "App image, " + mb(size)) + ' · <span class="ok">settings kept</span>';
+  }
   function labels() {
-    $("bkBtn").textContent = window.showDirectoryPicker ? "Choose folder and back up" : "Back up to downloads";
-    var file = document.querySelector('input[name="src"]:checked').value === "file", t = "Install";
-    if (file) { var f = $("fwFile").files[0]; t = f ? "Install " + f.name : "Pick a file to install"; }
-    else if (cur) {
+    if (!cur) return;
+    summary("bk", "Whole " + fsz() + " flash → " + (window.showDirectoryPicker ? "a folder you choose" : "your downloads"), "Two files: .bin and its .json passport");
+    var file = document.querySelector('input[name="src"]:checked').value === "file";
+    if (file) {
+      var f = $("fwFile").files[0], seen = fwSeen && fwSeen.f === f ? fwSeen.r : null;
+      if (!f) summary("in", "No file picked", "Pick a .bin file above");
+      else if (!seen) summary("in", f.name, "Checking the file…");
+      else if (!seen.ok) summary("in", f.name, '<span class="bad">This file can\'t be installed - see above</span>');
+      else summary("in", f.name, wipeText(seen.offset === 0, f.size));
+    } else {
       var r = releases.filter(function (x) { return String(x.id) === $("relSel").value; })[0];
-      t = r ? "Install " + cur.name + " " + r.tag_name : "No release to install";
+      var a = r && r.assets.filter(function (x) { return x.name === cur.releases.full.asset; })[0];
+      if (!r) summary("in", "No release to install", "");
+      else summary("in", cur.name + " " + r.tag_name + " · " + (r.prerelease ? "beta" : "stable"), wipeText(true, a.size));
     }
-    $("inBtn").textContent = t;
-    $("rsBtn").textContent = "Restore this backup";
+    var bf = backupFiles().bin;
+    if (bkChosen) summary("rs", "Backup of " + bkChosen.when, "Replaces everything on the device, settings and WiFi too");
+    else if (bf) summary("rs", bf.name, "Replaces everything on the device, settings and WiFi too");
+    else summary("rs", "No backup picked", window.showDirectoryPicker ? "Choose the backup folder and pick a backup above" : "Pick the backup files above");
   }
   // „start here“: irenginyje ne musu firmware ir siame prisijungime kopijos dar nera.
   function recommend() {
@@ -772,6 +794,7 @@
     dev = null;
     connView(false);
     $("keep").checked = false; $("keep").disabled = true;
+    labels();
     showLock();
     recommend();
     var p = Promise.resolve();
@@ -869,7 +892,8 @@
     document.querySelectorAll('input[name="ch"]').forEach(function (r) { r.addEventListener("change", function () { drawReleases(); labels(); }); });
     $("relSel").addEventListener("change", function () { showRelease(); labels(); });
     $("fwFile").addEventListener("change", function () { checkFw(); labels(); });
-    $("bkFiles").addEventListener("change", function () { bkChosen = null; checkBackup(); });
+    $("bkFiles").addEventListener("change", function () { bkChosen = null; checkBackup(); labels(); });
+    $("keep").addEventListener("change", labels);
     $("bkDir").addEventListener("click", chooseBackupFolder);
     if (!window.showDirectoryPicker) { $("bkDir").hidden = true; $("bkPick").hidden = false; }
     $("connect").addEventListener("click", connect);
