@@ -593,6 +593,17 @@
       if (!w || !w.ours) log("Tip: make a backup before installing - it is the only way back.");
     });
   }
+  // Perkrovimas i iprasta darba. esptool-js 0.7.1 HardReset (be USB OTG) tik palaukia ir nuleidzia RTS - EN impulso
+  // nebuna, ir 2026-12-05 printeris po diegimo liko stub'e (juodas ekranas, padejo tik maitinimo perjungimas).
+  // Kaip Python esptool: GPIO0 aukstas (DTR=0), EN zemyn 100 ms (RTS=1), tada EN aukstyn (RTS=0).
+  function hardReset(tr) {
+    log("Restarting the device (EN pulse via RTS)...");
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    return tr.setDTR(false).then(function () { return tr.setRTS(true); })
+      .then(function () { return wait(100); })
+      .then(function () { return tr.setRTS(false); })
+      .then(function () { return wait(50); });
+  }
   // reset: grazina irengini i iprasta paleidima; note: rysio eilute vietoj iprastos.
   function disconnect(reset, note) {
     var d = dev;
@@ -602,7 +613,7 @@
     showLock();
     recommend();
     var p = Promise.resolve();
-    if (d && reset) p = d.loader.after("hard_reset").catch(function () {});
+    if (d && reset) p = hardReset(d.transport).catch(function (e) { log("Reset failed: " + e.message + " - switch the device off and on."); });
     return p.then(function () { return d ? d.transport.disconnect().catch(function () {}) : null; }).then(function () {
       setBusy(false);
       state(note || IDLE_TEXT);
