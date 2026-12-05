@@ -290,23 +290,22 @@
         return v;
       }
       return sha256hex(b).then(function (h) {
-        var s = bin.name + ": full " + fsz() + " backup", w = whatFirmware(b, appDesc(b, 0x10000));
+        // Trumpai (V 2026-12-05): data, MAC ir failas matyti kopiju saraso eiluteje.
+        var w = whatFirmware(b, appDesc(b, 0x10000)), size = fsz();
         v.fw = w;
         log("Backup " + bin.name + " sha256 " + h);
-        if (w) s += ", contains " + w.text;
-        if (w && w.other) { v.ok = false; v.msg = bin.name + " holds " + w.text + " - pick " + profiles[w.id].name + " above."; return v; }
+        if (w && w.other) { v.ok = false; v.msg = "This backup holds " + w.text + " - pick " + profiles[w.id].name + " above."; return v; }
         if (pass === "bad") { v.ok = false; v.msg = "The .json passport can't be read."; return v; }
         if (pass && pass.sha256 && pass.sha256.toLowerCase() !== h) {
           v.ok = false; v.msg = "The backup doesn't match its passport (SHA-256 differs) - the file is damaged or from another backup."; return v;
         }
-        if (!pass) { v.warn = true; s += ". No passport - can't check it's from this device"; }
-        else {
-          s += ", matches its passport (made " + (pass.date || "?") + ", MAC " + (pass.mac || "?") + ")";
-          if (dev && pass.mac && pass.mac.toLowerCase() !== String(dev.mac).toLowerCase()) {
-            v.warn = true; s += ". It was made on ANOTHER device (connected: MAC " + dev.mac + ")";
-          }
-        }
-        v.msg = s + ".";
+        var fwTxt = !bkChosen && w ? " Contains " + w.text + "." : "";
+        var s;
+        if (!pass) { v.warn = true; s = "Backup, " + size + ", without a passport - can't check it's from this device." + fwTxt; }
+        else if (dev && pass.mac && pass.mac.toLowerCase() !== String(dev.mac).toLowerCase()) {
+          v.warn = true; s = "Backup of ANOTHER device (MAC " + pass.mac + "), " + size + ", SHA-256 matches the passport." + fwTxt;
+        } else s = "Backup of " + (dev ? "this device" : "MAC " + (pass.mac || "?")) + ", " + size + ", SHA-256 matches the passport." + fwTxt;
+        v.msg = s;
         return v;
       });
     });
