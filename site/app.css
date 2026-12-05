@@ -37,9 +37,6 @@ button.btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; min-he
 button.btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn2 { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 99px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 14px; }
 
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
-.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 8px 14px; cursor: pointer; }
-.tabs button[aria-selected="true"] { color: var(--fg); border-color: var(--accent); }
 .panel > * { margin: 0 0 12px; }
 .seg { display: flex; gap: 16px; flex-wrap: wrap; }
 .seg label, .keep { cursor: pointer; }
@@ -50,3 +47,54 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .check.warn { color: var(--warn); }
 
 .log { background: var(--soft); border-radius: 10px; padding: 10px 12px; font: 13px/1.45 Consolas, monospace; min-height: 60px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0 0 8px; }
+
+/* Eiga (V 2026-12-05): struktūra ir logika - TinyFlash sesija, išvaizda - „TinyOwl svetainės“ sesija.
+   Plytelės kaip įrenginių kortelės (.pick li.on), juostos 3 px kaip .note. */
+.lock { display: flex; gap: 12px; align-items: center; border: 2px dashed var(--line); border-radius: 14px; padding: 16px 18px;
+  color: var(--muted); font-size: 15px; margin: 0; }
+.lock[hidden] { display: none; }
+.lock::before { content: ""; flex: none; width: 22px; height: 22px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Crect x=%275%27 y=%2711%27 width=%2714%27 height=%2710%27 rx=%272%27/%3E%3Cpath d=%27M8 11V7a4 4 0 0 1 8 0v4%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.2%27/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Crect x=%275%27 y=%2711%27 width=%2714%27 height=%2710%27 rx=%272%27/%3E%3Cpath d=%27M8 11V7a4 4 0 0 1 8 0v4%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.2%27/%3E%3C/svg%3E") center/contain no-repeat; }
+
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 16px; }
+.tabs button { position: relative; display: flex; flex-direction: column; justify-content: flex-start; background: var(--soft); border: 2px solid transparent; border-radius: 14px; padding: 12px 14px;
+  color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.tabs button b { display: block; font-size: 17px; line-height: 1.3; }
+.tabs button small { display: block; color: var(--muted); font-size: 14px; line-height: 1.35; margin-top: 2px; }
+.tabs button:hover:not(:disabled) { border-color: var(--line); }
+.tabs button[aria-selected="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--soft)); }
+.tabs button:disabled { opacity: .4; cursor: not-allowed; }
+.tabs button.rec::after { content: "Start here"; position: absolute; top: -10px; left: 12px; background: var(--accent); color: #fff;
+  font-size: 12px; font-weight: 700; line-height: 18px; padding: 0 8px; border-radius: 99px; box-shadow: 0 0 0 3px var(--bg); }
+@media (max-width: 520px) { .tabs { gap: 8px; } .tabs button { padding: 10px; } .tabs button b { font-size: 15px; } .tabs button small { font-size: 12.5px; } }
+
+/* Vyksta: raudona, kad niekas neištrauktų laido. Juosta su judančiomis įstrižainėmis rodo, kad darbas gyvas. */
+.run, .result { border-left: 3px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 16px 0; background: var(--soft); }
+.run p, .result p { margin: 0 0 6px; }
+.run { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--soft)); }
+.busy { color: var(--bad); font-weight: 700; font-size: 17px; }
+.bar { height: 12px; background: color-mix(in srgb, var(--bad) 15%, var(--bg)); border-radius: 99px; overflow: hidden; margin: 10px 0 8px; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 99px; transition: width .3s;
+  background: var(--bad) repeating-linear-gradient(-45deg, transparent 0 8px, rgba(255, 255, 255, .22) 8px 16px);
+  background-size: 22.6px 22.6px; animation: juda 1s linear infinite; }
+@keyframes juda { to { background-position: 22.6px 0; } }
+@media (prefers-reduced-motion: reduce) { .bar i { animation: none; } }
+#runInfo { margin: 0; }
+
+/* Baigta: žalia arba raudona juosta, antraštė ta pačia spalva, kitas žingsnis - mygtukais. */
+.result.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, var(--soft)); }
+.result.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--soft)); }
+.res-title { font-weight: 700; font-size: 17px; }
+.result.ok .res-title { color: var(--ok); }
+.result.bad .res-title { color: var(--bad); }
+#resText { font-size: 15px; overflow-wrap: anywhere; }
+.next { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 0 !important; }
+.next:empty { display: none; }
+.next .btn2 { padding: 8px 16px; font-size: 15px; border-color: color-mix(in srgb, var(--fg) 30%, transparent); }
+#connState.ok { color: var(--ok); font-weight: 600; }
+#connState.bad { color: var(--bad); font-weight: 600; }
+
+.details { margin: 22px 0 8px; }
+.details summary { cursor: pointer; color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+.details[open] summary { color: var(--fg); }

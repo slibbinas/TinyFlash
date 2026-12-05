@@ -92,6 +92,7 @@
       return '<option value="' + r.id + '">' + esc(r.tag_name) + " · " + r.published_at.slice(0, 10) + (i === 0 ? " (newest)" : "") + "</option>";
     }).join("");
     showRelease();
+    labels();
   }
   function showRelease() {
     var r = releases.filter(function (x) { return String(x.id) === $("relSel").value; })[0];
@@ -248,11 +249,88 @@
     });
   }
 
+  // ---- Eiga ir busena (V 2026-12-05) ----
+  // Kol neprisijungta, veiksmai uzrakinti (#lock). Vykstant veiksmui - #run (antraste, juosta, skaiciai);
+  // baigus - #result (kas padaryta, kur failai, kitas zingsnis mygtukais). #connState - tik rysio busena.
+  var esp = null, dev = null, busy = false, slow = false;
+  var IDLE_TEXT = "Plug the device in with a USB data cable, then click Connect and pick its port.";
+  var CANCEL = "cancelled";
+  function state(t) {
+    var el = $("connState"), cls = /^✓/.test(t) ? "ok" : /^✗/.test(t) ? "bad" : "";
+    el.textContent = t;
+    ["ok", "bad"].forEach(function (c) { el.classList.toggle(c, c === cls); });
+  }
+  function showLock() {
+    $("lock").hidden = !!dev;
+    $("actions").hidden = !dev;
+  }
+  function progress(title, done, total, info) {
+    $("result").hidden = true;
+    $("run").hidden = false;
+    $("runTitle").textContent = title;
+    $("runBar").style.width = (total ? Math.floor(done * 100 / total) : 0) + "%";
+    $("runInfo").textContent = info || "";
+  }
+  // kind: "ok" | "bad" | "" (neutralu, pvz. atsaukta); next: [{ label, fn }]
+  function result(kind, title, text, next) {
+    $("run").hidden = true;
+    var box = $("result");
+    box.hidden = false;
+    ["ok", "bad"].forEach(function (c) { box.classList.toggle(c, c === kind); });
+    $("resTitle").textContent = title;
+    $("resText").textContent = text || "";
+    var n = $("resNext");
+    n.innerHTML = "";
+    (next || []).forEach(function (x, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = i === 0 ? "btn" : "btn2";
+      b.textContent = x.label;
+      b.addEventListener("click", x.fn);
+      n.appendChild(b);
+    });
+  }
+  function clearResult() { $("run").hidden = true; $("result").hidden = true; }
+  var CONNECT_AGAIN = { label: "Connect again", fn: function () { connect(); } };
+  var COPY_LOG = { label: "Copy log", fn: function () { navigator.clipboard.writeText($("log").textContent); } };
+
+  function setBusy(b) {
+    busy = b;
+    $("connect").disabled = b;
+    $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
+    document.querySelectorAll(".panel .need-conn").forEach(function (x) { x.disabled = b || !dev; });
+    document.querySelectorAll(".tabs button").forEach(function (x) { x.disabled = b && x.getAttribute("aria-selected") !== "true"; });
+  }
+  function tabs(name) {
+    if (busy) return;
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === name); });
+    document.querySelectorAll(".panel").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+    clearResult();
+  }
+  // Mygtuku tekstai sako, kas bus (ne „Save backup“, o „Choose folder and back up“).
+  function labels() {
+    $("bkBtn").textContent = window.showDirectoryPicker ? "Choose folder and back up" : "Back up to downloads";
+    var file = document.querySelector('input[name="src"]:checked').value === "file", t = "Install";
+    if (file) { var f = $("fwFile").files[0]; t = f ? "Install " + f.name : "Pick a file to install"; }
+    else if (cur) {
+      var r = releases.filter(function (x) { return String(x.id) === $("relSel").value; })[0];
+      t = r ? "Install " + cur.name + " " + r.tag_name : "No release to install";
+    }
+    $("inBtn").textContent = t;
+    $("rsBtn").textContent = "Restore this backup";
+  }
+  // „start here“: irenginyje ne musu firmware ir siame prisijungime kopijos dar nera.
+  function recommend() {
+    var tab = document.querySelector('.tabs button[data-tab="backup"]');
+    tab.classList.toggle("rec", !!dev && !(dev.fw && dev.fw.ours) && !dev.backedUp);
+  }
+
   // ---- Grazinimas: visa kopija atgal nuo 0x0 (ir nustatymai, kokie buvo kopijoje) ----
   function restore() {
     if (!dev || busy) return;
-    var CANCEL = "cancelled", label = "";
+    var label = "", writing = false;
     setBusy(true);
+    clearResult();
     backupVerdict().then(function (v) {
       if (!v) throw new Error("Pick the backup .bin file (and its .json passport).");
       if (!v.ok) throw new Error(v.msg);
@@ -263,23 +341,39 @@
         ".\n\nDon't unplug the device until it is done.")) throw new Error(CANCEL);
       log("Restoring " + v.name + ": " + mb(v.bytes.length) + " at 0x0");
       var t0 = Date.now();
+      writing = true;
+      progress("Restoring - don't unplug", 0, 1, "Starting…");
       return dev.loader.writeFlash({
         fileArray: [{ data: v.bytes, address: 0 }], flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: false, compress: true,
         calculateMD5Hash: md5hex,
-        reportProgress: function (i, done, all) { state("Restoring: " + Math.floor(done * 100 / all) + " %"); },
+        reportProgress: function (i, done, all) {
+          progress("Restoring - don't unplug", done, all, Math.floor(done * 100 / all) + " % written");
+          if (done >= all) progress("Checking what was written…", 1, 1, "");
+        },
       }).then(function () { log("Restored and verified in " + Math.round((Date.now() - t0) / 1000) + " s."); });
     }).then(function () {
-      return disconnect(true, "✓ " + label + " restored and verified. The device restarts now.");
-    }).catch(function (e) {
-      var msg = e && e.message ? e.message : String(e);
-      if (msg === CANCEL) { log("Restore cancelled."); setBusy(false); state("Restore cancelled - nothing was written."); return; }
-      log("Restore failed: " + msg);
-      if (dev && /write|flash|timeout|MD5/i.test(msg)) {
-        return disconnect(true, "✗ Restore failed: " + msg + " Connect and restore again before using the device.");
-      }
+      return disconnect(true).then(function () {
+        result("ok", "✓ " + label + " restored and verified", "The device restarts now with what the backup holds.", [CONNECT_AGAIN]);
+      });
+    }).catch(function (e) { failed("Restore", e, "Connect and restore again before using the device.", writing); });
+  }
+
+  // Bendras klaidu kelias: atsaukta - nieko neirasyta; klaida rasant - atsijungiam; patikros klaida - liekam prisijunge.
+  function failed(what, e, advice, wrote) {
+    var msg = e && e.message ? e.message : String(e);
+    if (msg === CANCEL) {
+      log(what + " cancelled.");
       setBusy(false);
-      state("✗ " + msg);
-    });
+      result("", what + " cancelled", "Nothing was written to the device.");
+      return;
+    }
+    log(what + " failed: " + msg);
+    if (dev && wrote) {
+      disconnect(true).then(function () { result("bad", "✗ " + what + " failed", msg + " " + advice, [CONNECT_AGAIN, COPY_LOG]); });
+      return;
+    }
+    setBusy(false);
+    result("bad", "✗ " + msg, "", [COPY_LOG]);
   }
 
   // ---- Diegimas (laida per /gh tarpininka arba failas diske) ----
@@ -323,7 +417,7 @@
     var r = releases.filter(function (x) { return String(x.id) === $("relSel").value; })[0];
     if (!r) return Promise.reject(new Error("No release picked."));
     var asset = cur.releases.full.asset;
-    state("Downloading " + r.tag_name + "…");
+    progress("Downloading " + cur.name + " " + r.tag_name + "…", 0, 1, "");
     return fetch("/gh/" + cur.releases.repo + "/" + r.tag_name + "/" + asset).then(function (res) {
       if (!res.ok) throw new Error("Download failed (" + res.status + ").");
       return res.arrayBuffer();
@@ -337,7 +431,8 @@
     var app0 = dev.parts.filter(function (p) { return p.type === 0 && (p.sub === 0x10 || p.sub === 0x00); })[0];
     var ota = dev.parts.filter(function (p) { return p.type === 1 && p.sub === 0; })[0];
     var keep = $("keep").checked, files;
-    if (r.offset === 0 && !keep) return { files: [{ data: b, address: 0 }], what: "full image, settings erased" };
+    if (keep && !(dev.fw && dev.fw.ours) && !confirm("The device runs an unknown build. Its settings may not suit the new firmware.\n\nKeep them anyway?")) throw new Error(CANCEL);
+    if (r.offset === 0 && !keep) return { files: [{ data: b, address: 0 }], what: "full image, settings erased", keep: false };
     if (!app0 || !ota) throw new Error("Can't find the app partition on the device - untick „Keep my settings“.");
     if (r.offset === 0) {
       if (!samePartitions(parseParts(b.subarray(0x8000, 0x8C00)), dev.parts)) throw new Error("This firmware uses another partition layout - untick „Keep my settings“ to install it.");
@@ -347,12 +442,13 @@
       files = [{ data: b, address: app0.offset }];
     }
     files.push({ data: new Uint8Array(ota.size).fill(0xFF), address: ota.offset });
-    return { files: files, what: "app only, settings kept" };
+    return { files: files, what: "app only, settings kept", keep: true };
   }
   function install() {
     if (!dev || busy) return;
-    var CANCEL = "cancelled", label = "";
+    var label = "", plan = null, writing = false;
     setBusy(true);
+    clearResult();
     installSource().then(function (src) {
       label = src.name;
       return inspect(src.bytes).then(function (r) {
@@ -362,50 +458,32 @@
         if (r.warn && !confirm(s + "\n\nInstall it anyway?")) throw new Error(CANCEL);
         if (!(dev.fw && dev.fw.ours) && !dev.backedUp &&
           !confirm("You have no backup of this device yet. Without one you can't go back to the firmware it runs now.\n\nInstall anyway?")) throw new Error(CANCEL);
-        var plan = writePlan(r, src.bytes);
+        plan = writePlan(r, src.bytes);
         var total = plan.files.reduce(function (n, f) { return n + f.data.length; }, 0);
         if (!confirm("Install " + src.name + " on " + cur.name + " (MAC " + dev.mac + ")?\n" + plan.what + ", " + mb(total) +
           ".\n\nDon't unplug the device until it is done.")) throw new Error(CANCEL);
         log("Writing " + plan.what + ": " + plan.files.map(function (f) { return mb(f.data.length) + " at 0x" + f.address.toString(16); }).join(", "));
-        var t0 = Date.now();
+        var t0 = Date.now(), n = plan.files.length;
+        writing = true;
+        progress("Installing - don't unplug", 0, 1, "Starting…");
         return dev.loader.writeFlash({
           fileArray: plan.files, flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: false, compress: true,
           calculateMD5Hash: md5hex,
           reportProgress: function (i, done, all) {
-            state("Writing part " + (i + 1) + " of " + plan.files.length + ": " + Math.floor(done * 100 / all) + " %");
+            progress("Installing - don't unplug", i * all + done, n * all, (n > 1 ? "Part " + (i + 1) + " of " + n + ": " : "") + Math.floor(done * 100 / all) + " % written");
           },
         }).then(function () { log("Written and verified in " + Math.round((Date.now() - t0) / 1000) + " s."); });
       });
     }).then(function () {
-      return disconnect(true, "✓ " + label + " installed and verified. The device restarts now.");
-    }).catch(function (e) {
-      var msg = e && e.message ? e.message : String(e);
-      if (msg === CANCEL) { log("Install cancelled."); setBusy(false); state("Install cancelled - nothing was written."); return; }
-      log("Install failed: " + msg);
-      if (dev && dev.loader && /write|flash|timeout|MD5/i.test(msg)) {
-        return disconnect(true, "✗ Install failed: " + msg + " The device may not start - connect and install again, or restore your backup.");
-      }
-      setBusy(false);
-      state("✗ " + msg);
-    });
-  }
-
-  function tabs(name) {
-    document.querySelectorAll(".tabs button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === name); });
-    document.querySelectorAll(".panel").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+      return disconnect(true).then(function () {
+        result("ok", "✓ " + label + " installed and verified",
+          (plan.keep ? "Your settings were kept." : "Settings were erased: the device starts its setup again.") + " The device restarts now.", [CONNECT_AGAIN]);
+      });
+    }).catch(function (e) { failed("Install", e, "The device may not start - connect and install again, or restore your backup.", writing); });
   }
 
   // ---- Rysys su irenginiu (esptool-js 0.7.1, vendor/) ----
-  // dev: { esp, loader, transport, chip, mac, flashSize, app } kol prisijungta.
-  var esp = null, dev = null, busy = false, slow = false;
-  var IDLE_TEXT = "Plug the device in with a USB data cable, then click Connect and pick its port.";
-  function state(t) { $("connState").textContent = t; }
-  function setBusy(b) {
-    busy = b;
-    $("connect").disabled = b;
-    $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
-    document.querySelectorAll('.panel .need-conn').forEach(function (x) { x.disabled = b || !dev; });
-  }
+  // dev: { transport, loader, chip, mac, flashSize, parts, appOffset, fw, backedUp } kol prisijungta.
   function lib() {
     return esp ? Promise.resolve(esp) : import("/vendor/esptool-js-0.7.1.js").then(function (m) { esp = m; return m; });
   }
@@ -447,6 +525,7 @@
     var port, baud = slow ? cur.usb.baudSafe : cur.usb.baud;
     navigator.serial.requestPort().then(function (p) {
       port = p;
+      clearResult();
       setBusy(true);
       state("Connecting…");
       return lib();
@@ -470,6 +549,9 @@
     }).then(function () {
       setBusy(false);
       $("connect").textContent = "Disconnect";
+      showLock();
+      recommend();
+      labels();
     }).catch(function (e) {
       if (!port) { log("No port picked."); return; }
       var msg = e && e.message ? e.message : String(e);
@@ -503,20 +585,22 @@
     }).then(function (h) {
       var a = appDesc(h, 0), w = a ? whatFirmware(h, a) : null;
       dev.fw = w;
-      var now = w ? w.text : a ? "unknown firmware (not a published " + cur.name + " release - maybe the original one)" : "no firmware found";
+      var now = w ? w.text : a ? "unknown build (not a published " + cur.name + " release: an own build or the original firmware)" : "no firmware found";
       log("Partitions: " + dev.parts.map(function (p) { return p.name + "@0x" + p.offset.toString(16); }).join(", ") + "; active app at 0x" + dev.appOffset.toString(16));
-      state("✓ " + dev.chip + " · " + dev.flashSize.replace("MB", " MB") + " flash · MAC " + dev.mac + " · now: " + now);
+      state("✓ Connected: " + dev.chip + " · " + dev.flashSize.replace("MB", " MB") + " flash · MAC " + dev.mac + " · now: " + now);
       if (w && w.other) throw new Error("This device runs " + w.text + " - pick " + profiles[w.id].name + " above.");
-      $("keep").disabled = !(w && w.ours);
+      $("keep").disabled = !!(w && w.vendor);
       if (!w || !w.ours) log("Tip: make a backup before installing - it is the only way back.");
     });
   }
-  // reset: grazina irengini i iprasta paleidima; note: busenos eilute vietoj iprastos.
+  // reset: grazina irengini i iprasta paleidima; note: rysio eilute vietoj iprastos.
   function disconnect(reset, note) {
     var d = dev;
     dev = null;
     $("connect").textContent = "Connect";
     $("keep").checked = false; $("keep").disabled = true;
+    showLock();
+    recommend();
     var p = Promise.resolve();
     if (d && reset) p = d.loader.after("hard_reset").catch(function () {});
     return p.then(function () { return d ? d.transport.disconnect().catch(function () {}) : null; }).then(function () {
@@ -548,22 +632,28 @@
   }
   function backup() {
     if (!dev || busy) return;
+    clearResult();
     // Aplanka klausiam iskart paspaudus (narsykle leidzia tik tada), ne po 3 min skaitymo.
     var pick = window.showDirectoryPicker ? window.showDirectoryPicker({ id: "tinyflash-backup", mode: "readwrite" }) : Promise.resolve(null);
-    pick.then(function (dir) { runBackup(dir); }, function () { log("Backup cancelled: no folder picked."); });
+    pick.then(function (dir) { runBackup(dir); }, function () {
+      log("No folder picked - nothing was read.");
+      result("", "No folder picked", "Nothing was read. Click „" + $("bkBtn").textContent + "“ and choose a folder for the backup.");
+    });
   }
   function runBackup(dir) {
     if (!dev || busy) return;
     var size = SIZES[dev.flashSize], t0 = Date.now(), last = 0;
     setBusy(true);
     log("Backup: reading " + fsz() + (dir ? " into folder „" + dir.name + "“" : "") + "…");
+    progress("Backing up - don't unplug", 0, size, "Starting…");
     readChecked(dev.loader, 0, size, function (pkt, got, total) {
       if (got - last < 65536 && got < total) return;
       last = got;
       var s = (Date.now() - t0) / 1000, left = got ? Math.round(s * (total - got) / got) : 0;
-      state("Backing up " + mb(got) + " of " + mb(total) + " (" + Math.floor(got * 100 / total) + " %), about " + left + " s left");
+      progress("Backing up - don't unplug", got, total, mb(got) + " of " + mb(total) + " · " + Math.floor(got * 100 / total) + " % · about " + left + " s left");
     }).then(function (b) {
       var secs = Math.round((Date.now() - t0) / 1000);
+      progress("Saving the backup…", 1, 1, "");
       return sha256hex(b).then(function (h) {
         var w = whatFirmware(b, appDesc(b, dev.appOffset));
         var d = new Date();
@@ -575,36 +665,42 @@
         }).then(function () {
           dev.backedUp = true;
           log("Backup done in " + secs + " s: " + base + ".bin + .json, sha256 " + h + (w ? ", " + w.text : ""));
-          state("✓ Backup saved" + (dir ? " in „" + dir.name + "“" : "") + ": " + base + ".bin + .json. Keep both together.");
           setBusy(false);
+          recommend();
+          result("ok", "✓ Backup saved", (dir ? "Folder „" + dir.name + "“: " : "Your downloads: ") + base + ".bin + .json · " +
+            fsz() + ", read in " + secs + " s, checked. Keep both files together.",
+            [{ label: "Next: Install firmware →", fn: function () { tabs("install"); } }, { label: "Disconnect", fn: function () { disconnect(true); } }]);
         });
       });
     }).catch(function (e) {
-      log("Backup failed: " + (e && e.message ? e.message : e));
-      var note = "✗ Backup failed - connect and try again" + (slow ? "." : " (the next connection uses " + cur.usb.baudSafe + " baud).");
+      var msg = e && e.message ? e.message : String(e);
+      log("Backup failed: " + msg);
+      var tip = slow ? "" : " The next connection uses the slower " + cur.usb.baudSafe + " baud.";
       slow = true;
-      disconnect(true, note);
+      disconnect(true).then(function () { result("bad", "✗ Backup failed", msg + tip, [CONNECT_AGAIN, COPY_LOG]); });
     });
   }
 
   function init() {
     $("noserial").hidden = "serial" in navigator;
+    showLock();
+    labels();
     $("pick").addEventListener("click", function (e) {
       var b = e.target.closest("button[data-id]");
       if (b) select(b.dataset.id, true);
     });
     document.querySelectorAll(".tabs button").forEach(function (b) { b.addEventListener("click", function () { tabs(b.dataset.tab); }); });
     document.querySelectorAll('input[name="src"]').forEach(function (r) {
-      r.addEventListener("change", function () { var f = r.value === "file"; $("srcFile").hidden = !f; $("srcRelease").hidden = f; });
+      r.addEventListener("change", function () { var f = r.value === "file"; $("srcFile").hidden = !f; $("srcRelease").hidden = f; labels(); });
     });
-    document.querySelectorAll('input[name="ch"]').forEach(function (r) { r.addEventListener("change", drawReleases); });
-    $("relSel").addEventListener("change", showRelease);
-    $("fwFile").addEventListener("change", checkFw);
+    document.querySelectorAll('input[name="ch"]').forEach(function (r) { r.addEventListener("change", function () { drawReleases(); labels(); }); });
+    $("relSel").addEventListener("change", function () { showRelease(); labels(); });
+    $("fwFile").addEventListener("change", function () { checkFw(); labels(); });
     $("bkFiles").addEventListener("change", checkBackup);
     $("connect").addEventListener("click", connect);
-    document.querySelector('[data-panel="backup"] .need-conn').addEventListener("click", backup);
-    document.querySelector('[data-panel="install"] .need-conn').addEventListener("click", install);
-    document.querySelector('[data-panel="restore"] .need-conn').addEventListener("click", restore);
+    $("bkBtn").addEventListener("click", backup);
+    $("inBtn").addEventListener("click", install);
+    $("rsBtn").addEventListener("click", restore);
     window.addEventListener("beforeunload", function (e) { if (busy) { e.preventDefault(); e.returnValue = ""; } });
     $("copyLog").addEventListener("click", function () { navigator.clipboard.writeText($("log").textContent); });
 

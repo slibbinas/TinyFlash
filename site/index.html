@@ -40,16 +40,18 @@
 </div>
 
 <h2>3. What do you want to do?</h2>
+<p id="lock" class="lock">Connect your device first. Then you can back it up, install firmware or restore a backup.</p>
+<div id="actions" hidden>
 <div class="tabs" role="tablist">
-  <button type="button" role="tab" data-tab="backup" aria-selected="true">Back up</button>
-  <button type="button" role="tab" data-tab="install" aria-selected="false">Install</button>
-  <button type="button" role="tab" data-tab="restore" aria-selected="false">Restore</button>
+  <button type="button" role="tab" data-tab="backup" aria-selected="true"><b>Back up</b><small>Save everything first</small></button>
+  <button type="button" role="tab" data-tab="install" aria-selected="false"><b>Install</b><small>New or updated firmware</small></button>
+  <button type="button" role="tab" data-tab="restore" aria-selected="false"><b>Restore</b><small>Put a backup back</small></button>
 </div>
 
 <div class="panel" data-panel="backup">
   <p>Reads the whole <b class="fsz"></b> flash and saves it to your computer, together with a small <code>.json</code> passport: chip, MAC address, flash size, SHA-256 and the firmware it found.</p>
   <p class="note warn">The backup holds your WiFi name and password. Keep it on your computer, don't post it anywhere.</p>
-  <button type="button" class="btn need-conn" disabled>Save backup</button>
+  <button type="button" class="btn need-conn" id="bkBtn" disabled>Choose folder and back up</button>
 </div>
 
 <div class="panel" data-panel="install" hidden>
@@ -70,18 +72,32 @@
     <p class="check" id="fwCheck"></p>
   </div>
   <label class="keep"><input type="checkbox" id="keep" disabled> Keep my settings (update the app only) <span class="muted">- available when the device already runs this firmware</span></label>
-  <button type="button" class="btn need-conn" disabled>Install</button>
+  <button type="button" class="btn need-conn" id="inBtn" disabled>Install</button>
 </div>
 
 <div class="panel" data-panel="restore" hidden>
   <p>Writes a backup made with this page back to the device. Pick the <code>.bin</code>; add its <code>.json</code> passport to check it's the right one.</p>
   <input type="file" id="bkFiles" accept=".bin,.json" multiple>
   <p class="check" id="bkCheck"></p>
-  <button type="button" class="btn need-conn" disabled>Restore</button>
+  <button type="button" class="btn need-conn" id="rsBtn" disabled>Restore this backup</button>
+</div>
 </div>
 
-<h2>Log</h2>
-<pre id="log" class="log"></pre>
+<div id="run" class="run" role="status" hidden>
+  <p class="busy" id="runTitle"></p>
+  <div class="bar"><i id="runBar"></i></div>
+  <p class="muted" id="runInfo"></p>
+</div>
+<div id="result" class="result" role="status" hidden>
+  <p class="res-title" id="resTitle"></p>
+  <p id="resText"></p>
+  <p class="next" id="resNext"></p>
+</div>
+
+<details class="details">
+  <summary>Details</summary>
+  <pre id="log" class="log"></pre>
+</details>
 <button type="button" class="btn2" id="copyLog">Copy log</button>
 
 <footer>
