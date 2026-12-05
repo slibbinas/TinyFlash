@@ -1,0 +1,429 @@
+// TinyFlash - vienas diegiklio puslapis visiems produktams. Produktas renkamas is kelio (/tinylaser),
+// parametro ?product= arba korteliu; viskas, kas skiriasi tarp produktu, gyvena profiles/<id>.json.
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var profiles = {}, order = [], cur = null, releases = [];
+  var SIZES = { "4MB": 4 << 20, "8MB": 8 << 20, "16MB": 16 << 20 };
+
+  function log(msg) {
+    var t = new Date().toTimeString().slice(0, 8);
+    $("log").textContent += "[" + t + "] " + msg + "\n";
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function photo(p, cls) {
+    return p.image ? '<img src="/' + esc(p.image) + '" alt="' + esc(p.name) + '">'
+      : '<span class="ph ' + (cls || "") + '">photo<br>coming</span>';
+  }
+
+  // Kuris produktas: kelias /<id>, tada ?product=<id>.
+  function wanted() {
+    var seg = location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+    if (profiles[seg]) return seg;
+    var q = (new URLSearchParams(location.search).get("product") || "").toLowerCase();
+    return profiles[q] ? q : null;
+  }
+
+  function drawPicker() {
+    $("pick").innerHTML = order.map(function (id) {
+      var p = profiles[id];
+      var l = p.links || {}, a = [];
+      if (l.home) a.push('<a href="' + esc(l.home) + '">About</a>');
+      if (l.manual) a.push('<a href="' + esc(l.manual) + '">Manual</a>');
+      a.push('<a href="https://github.com/' + esc(p.releases.repo) + '/releases">Releases</a>');
+      if (l.issues) a.push('<a href="' + esc(l.issues) + '">Report a problem</a>');
+      var on = !!(cur && cur.id === id);
+      return '<li class="' + (on ? "on" : "") + '"><button type="button" role="radio" aria-checked="' + on + '" data-id="' + id + '">' +
+        photo(p) + '<span><b>' + esc(p.name) + '</b><small>' + esc(p.tagline) + '</small>' +
+        '<small class="spec">' + esc(p.chip) + ' · ' + esc(p.flash.size.replace("MB", " MB")) + ' flash · USB ' + esc(p.usb.bridge) + '</small></span></button>' +
+        '<p class="links">' + a.join(" · ") + '</p></li>';
+    }).join("");
+  }
+
+  function select(id, push) {
+    cur = profiles[id];
+    drawPicker();
+    $("devWarn").hidden = !cur.warning;
+    $("devWarn").textContent = cur.warning || "";
+    document.querySelectorAll(".fsz").forEach(function (e) { e.textContent = cur.flash.size.replace("MB", " MB"); });
+    $("fallback").innerHTML = (cur.fallbacks || []).length ? "Other ways to flash " + esc(cur.name) + ": " +
+      cur.fallbacks.map(function (f) { return '<a href="' + esc(f[1]) + '">' + esc(f[0]) + "</a>"; }).join(" · ") + "." : "";
+    document.title = cur.name + " firmware flasher - TinyOwl";
+    if (push && location.protocol.indexOf("http") === 0) {
+      var u = new URL(location.href);
+      u.pathname = "/" + id;
+      u.searchParams.delete("product");
+      history.replaceState(null, "", u.href);
+    }
+    $("fwCheck").textContent = ""; $("bkCheck").textContent = "";
+    $("fwFile").value = ""; $("bkFiles").value = "";
+    loadReleases();
+  }
+
+  // Laidu sarasas: api.github.com leidzia skaityti is narsykles (CORS *). Pacius failus imsim per tarpininka (W6).
+  function loadReleases() {
+    var repo = cur.releases.repo, asset = cur.releases.full.asset;
+    $("relSel").innerHTML = "<option>Loading…</option>";
+    $("relInfo").textContent = "";
+    fetch("https://api.github.com/repos/" + repo + "/releases?per_page=50")
+      .then(function (r) { if (!r.ok) throw new Error("GitHub " + r.status); return r.json(); })
+      .then(function (list) {
+        if (cur.releases.repo !== repo) return;
+        releases = list.filter(function (r) { return !r.draft && r.assets.some(function (a) { return a.name === asset; }); });
+        drawReleases();
+      })
+      .catch(function (e) {
+        if (cur.releases.repo !== repo) return;
+        releases = [];
+        $("relSel").innerHTML = "<option>No releases yet</option>";
+        log("Releases of " + repo + ": " + e.message);
+      });
+  }
+  function drawReleases() {
+    var beta = document.querySelector('input[name="ch"]:checked').value === "beta";
+    var list = releases.filter(function (r) { return r.prerelease === beta; });
+    if (!list.length) {
+      $("relSel").innerHTML = "<option>No " + (beta ? "beta" : "stable") + " releases yet</option>";
+      $("relInfo").textContent = "";
+      return;
+    }
+    $("relSel").innerHTML = list.map(function (r, i) {
+      return '<option value="' + r.id + '">' + esc(r.tag_name) + " · " + r.published_at.slice(0, 10) + (i === 0 ? " (newest)" : "") + "</option>";
+    }).join("");
+    showRelease();
+  }
+  function showRelease() {
+    var r = releases.filter(function (x) { return String(x.id) === $("relSel").value; })[0];
+    if (!r) return;
+    var a = r.assets.filter(function (x) { return x.name === cur.releases.full.asset; })[0];
+    $("relInfo").innerHTML = esc(a.name) + ", " + (a.size / 1048576).toFixed(2) + " MB · <a href=\"" + esc(r.html_url) + "\">What's new</a>";
+  }
+
+  // ESP32 atvaizdu atpazinimas: 0xE9 atvaizdo antraste (lusto ID 12-13 baitai), 0xAA50 skaidiniu lentele.
+  // Arduino atvaizdu esp_app_desc_t neturi musu vardo ir versijos (ten „arduino-lib-builder“), tad versija
+  // randama pagal ELF SHA-256 (esp_app_desc_t.app_elf_sha256, 0xB0 nuo programos pradzios) produkto builds.json,
+  // o gamyklinis firmware - pagal profilio zyme (pvz. „Firmware:V1.0.6“).
+  var builds = {};
+  function hex(b) { return Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
+  function appDesc(b, off) {
+    if (b[off] !== 0xE9) return null;
+    var d = off + 0x20, a = { chipId: b[off + 12] | (b[off + 13] << 8) };
+    if (b[d] === 0x32 && b[d + 1] === 0x54 && b[d + 2] === 0xCD && b[d + 3] === 0xAB) a.elfSha = hex(b.subarray(off + 0xB0, off + 0xD0));
+    return a;
+  }
+  function loadBuilds() {
+    order.forEach(function (id) {
+      var u = profiles[id].identify && profiles[id].identify.builds;
+      if (!u || builds[id]) return;
+      builds[id] = {};
+      fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (m) { builds[id] = m; })
+        .catch(function () { log("Build list of " + profiles[id].name + " not reachable yet."); });
+    });
+  }
+  // Kieno firmware: musu laidos (bet kurio produkto builds.json) arba gamyklinis pagal zyme.
+  function whatFirmware(b, a) {
+    var hit = null, txt = null;
+    order.forEach(function (id) {
+      var m = builds[id];
+      if (!hit && a && a.elfSha && m && m[a.elfSha]) hit = { ours: id === cur.id, other: id !== cur.id, id: id, text: profiles[id].name + " " + m[a.elfSha] };
+    });
+    if (hit) return hit;
+    order.forEach(function (id) {
+      var v = profiles[id].identify && profiles[id].identify.vendor;
+      if (hit || !v) return;
+      txt = txt || new TextDecoder("latin1").decode(b);
+      var m = new RegExp(v.marker).exec(txt);
+      if (m) hit = { vendor: true, id: id, text: v.name + " " + (m[1] || "") };
+    });
+    return hit;
+  }
+  function mb(n) { return (n / 1048576).toFixed(2) + " MB"; }
+  function fsz() { return cur.flash.size.replace("MB", " MB"); }
+  function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+  // ESP atvaizdo vientisumas: segmentai telpa, XOR kontrolinis baitas (0xEF), pridetas SHA-256 (jei pazymetas 23 baite).
+  // Bootloader'iui SHA netikrinamas: irasius gamyklini (Hanboost) jo antrastes baitai pakeisti, o SHA - ne.
+  function imageOk(b, off, noSha) {
+    var segs = b[off + 1], pos = off + 24, x = 0xEF;
+    if (segs < 1 || segs > 16) return Promise.resolve(false);
+    for (var i = 0; i < segs; i++) {
+      if (pos + 8 > b.length) return Promise.resolve(false);
+      var len = u32(b, pos + 4);
+      pos += 8;
+      if (pos + len > b.length) return Promise.resolve(false);
+      for (var k = pos; k < pos + len; k++) x ^= b[k];
+      pos += len;
+    }
+    pos = off + (((pos - off) + 1 + 15) & ~15);
+    if (pos > b.length || b[pos - 1] !== x) return Promise.resolve(false);
+    if (!b[off + 23] || noSha) return Promise.resolve(true);
+    if (pos + 32 > b.length) return Promise.resolve(false);
+    return crypto.subtle.digest("SHA-256", b.subarray(off, pos)).then(function (h) { return hex(new Uint8Array(h)) === hex(b.subarray(pos, pos + 32)); });
+  }
+  function inspect(b) {
+    var max = SIZES[cur.flash.size];
+    if (b.length > max) return Promise.resolve({ ok: false, msg: "Too big for " + cur.name + ": " + mb(b.length) + ", the flash is " + fsz() + "." });
+    var full = b.length > 0x10000 && b[0x1000] === 0xE9 && b[0x8000] === 0xAA && b[0x8001] === 0x50;
+    var off = full ? 0x10000 : 0, a = appDesc(b, off);
+    if (!a) return Promise.resolve({ ok: false, msg: full ? "Full image without an app at 0x10000." : "Not an ESP32 firmware image." });
+    return Promise.all([full ? imageOk(b, 0x1000, true) : true, imageOk(b, off)]).then(function (ok) {
+      if (!ok[0] || !ok[1]) return { ok: false, msg: "The image is damaged or cut short (" + (ok[0] ? "app" : "bootloader") + " check failed)." };
+      return full ? { ok: true, offset: 0, app: a, msg: "Full image (bootloader + partitions + app), written at 0x0. Erases WiFi and settings." }
+        : { ok: true, offset: 0x10000, app: a, msg: "App image, written at 0x10000. Settings stay." };
+    });
+  }
+  function describe(r, b) {
+    var s = r.msg;
+    if (!r.ok) return s;
+    if (r.app.chipId !== 0) { r.ok = false; return s + " Built for another chip than " + cur.chip + "."; }
+    var w = whatFirmware(b, r.app);
+    if (w && w.vendor) { r.ok = false; return s + " This is the " + w.text + " - put it back from the Restore tab."; }
+    if (w && w.other) { r.ok = false; return s + " This is " + w.text + ", not " + cur.name + " - pick " + profiles[w.id].name + " above."; }
+    if (w) return s + " Contains " + w.text + ".";
+    r.warn = true;
+    return s + " Not a published " + cur.name + " release (own build?) - install only if you know what it is.";
+  }
+  function readFile(f) { return f.arrayBuffer().then(function (x) { return new Uint8Array(x); }); }
+
+  function checkFw() {
+    var f = $("fwFile").files[0], out = $("fwCheck");
+    if (!f) { out.textContent = ""; return; }
+    readFile(f).then(function (b) {
+      return inspect(b).then(function (r) {
+        var s = describe(r, b);
+        out.className = "check " + (!r.ok ? "bad" : r.warn ? "warn" : "ok");
+        out.textContent = (!r.ok ? "✗ " : r.warn ? "! " : "✓ ") + f.name + ": " + s;
+        log("File " + f.name + " (" + b.length + " B): " + s);
+      });
+    });
+  }
+
+  function sha256hex(b) {
+    return crypto.subtle.digest("SHA-256", b).then(function (h) {
+      return Array.prototype.map.call(new Uint8Array(h), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+    });
+  }
+  function checkBackup() {
+    var fs = Array.prototype.slice.call($("bkFiles").files), out = $("bkCheck");
+    var bin = fs.filter(function (f) { return /\.bin$/i.test(f.name); })[0];
+    var js = fs.filter(function (f) { return /\.json$/i.test(f.name); })[0];
+    if (!bin) { out.className = "check bad"; out.textContent = fs.length ? "✗ Pick the backup .bin file." : ""; return; }
+    Promise.all([readFile(bin), js ? js.text().then(JSON.parse).catch(function () { return "bad"; }) : null]).then(function (x) {
+      var b = x[0], pass = x[1], need = SIZES[cur.flash.size];
+      if (b.length !== need) {
+        out.className = "check bad";
+        out.textContent = "✗ " + bin.name + " is " + mb(b.length) + ", a " + cur.name + " backup is exactly " + fsz() + ".";
+        return;
+      }
+      return sha256hex(b).then(function (h) {
+        var s = "✓ " + bin.name + ": full " + fsz() + " backup", ok = true;
+        var w = whatFirmware(b, appDesc(b, 0x10000));
+        if (w) s += ", contains " + w.text;
+        if (w && w.other) { ok = false; s = "✗ " + bin.name + " holds " + w.text + " - pick " + profiles[w.id].name + " above"; }
+        if (pass === "bad") { ok = false; s = "✗ The .json passport can't be read"; }
+        else if (pass) {
+          if (pass.sha256 && pass.sha256.toLowerCase() !== h) { ok = false; s = "✗ The backup doesn't match its passport (SHA-256 differs) - the file is damaged or from another backup"; }
+          else s += ", matches its passport (made " + (pass.date || "?") + ", MAC " + (pass.mac || "?") + ")";
+        } else s += ". No passport - can't check it's from this device";
+        out.className = "check " + (ok ? "ok" : "bad");
+        out.textContent = s + ".";
+        log("Backup " + bin.name + " sha256 " + h);
+      });
+    });
+  }
+
+  function tabs(name) {
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === name); });
+    document.querySelectorAll(".panel").forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+  }
+
+  // ---- Rysys su irenginiu (esptool-js 0.7.1, vendor/) ----
+  // dev: { esp, loader, transport, chip, mac, flashSize, app } kol prisijungta.
+  var esp = null, dev = null, busy = false, slow = false;
+  var IDLE_TEXT = "Plug the device in with a USB data cable, then click Connect and pick its port.";
+  function state(t) { $("connState").textContent = t; }
+  function setBusy(b) {
+    busy = b;
+    $("connect").disabled = b;
+    $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
+    var bk = document.querySelector('[data-panel="backup"] .need-conn');
+    bk.disabled = b || !dev;
+  }
+  function lib() {
+    return esp ? Promise.resolve(esp) : import("/vendor/esptool-js-0.7.1.js").then(function (m) { esp = m; return m; });
+  }
+  var terminal = { clean: function () {}, writeLine: function (s) { log(s); }, write: function (s) { if (String(s).trim()) log(String(s).trim()); } };
+
+  // Skaidiniu lentele 0x8000 (32 baitu irasai, zyme 0xAA50) ir otadata (0xE000/0xF000): kuri programa aktyvi.
+  function parseParts(b) {
+    var out = [];
+    for (var o = 0; o + 32 <= b.length && b[o] === 0xAA && b[o + 1] === 0x50; o += 32) {
+      var name = ""; for (var i = 12; i < 28 && b[o + i]; i++) name += String.fromCharCode(b[o + i]);
+      out.push({ name: name, type: b[o + 2], sub: b[o + 3], offset: u32(b, o + 4), size: u32(b, o + 8) });
+    }
+    return out;
+  }
+  function activeApp(parts, ota) {
+    var apps = parts.filter(function (p) { return p.type === 0 && p.sub >= 0x10 && p.sub < 0x20; });
+    var seq = [u32(ota, 0), u32(ota, 0x1000)].filter(function (s, i) { return s && s !== 0xFFFFFFFF && u32(ota, i * 0x1000 + 28) !== 0xFFFFFFFF; });
+    if (apps.length && seq.length) return apps[(Math.max.apply(null, seq) - 1) % apps.length];
+    return parts.filter(function (p) { return p.type === 0; })[0] || null;
+  }
+
+  function connect() {
+    if (dev) { disconnect(true); return; }
+    if (!cur) { log("Pick your device first."); return; }
+    if (!("serial" in navigator)) { log("Web Serial is not available in this browser."); return; }
+    var port, baud = slow ? cur.usb.baudSafe : cur.usb.baud;
+    navigator.serial.requestPort().then(function (p) {
+      port = p;
+      setBusy(true);
+      state("Connecting…");
+      return lib();
+    }).then(function (m) {
+      var transport = new m.Transport(port, false);
+      var loader = new m.ESPLoader({ transport: transport, baudrate: baud, terminal: terminal, serialOptions: { bufferSize: 65536 } });
+      dev = { transport: transport, loader: loader };
+      return loader.main();
+    }).then(function (chipName) {
+      dev.chip = chipName;
+      return dev.loader.chip.readMac(dev.loader);
+    }).then(function (mac) {
+      dev.mac = mac;
+      return dev.loader.detectFlashSize();
+    }).then(function (size) {
+      dev.flashSize = size;
+      log("Connected at " + baud + " baud: " + dev.chip + ", MAC " + dev.mac + ", flash " + (size || "unknown"));
+      var problem = mismatch();
+      if (problem) throw new Error(problem);
+      return identify();
+    }).then(function () {
+      setBusy(false);
+      $("connect").textContent = "Disconnect";
+    }).catch(function (e) {
+      if (!port) { log("No port picked."); return; }
+      var msg = e && e.message ? e.message : String(e);
+      log("Connection failed: " + msg);
+      if (!slow && /timeout|timed out|sync|Failed to connect/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
+      disconnect(true, "✗ " + msg);
+    });
+  }
+  // Ar prijungtas tas irenginys, kurio profilis pasirinktas: lustas ir flash dydis.
+  function mismatch() {
+    if (dev.loader.chip.CHIP_NAME !== cur.chip) return "This is an " + dev.loader.chip.CHIP_NAME + ", " + cur.name + " runs on an " + cur.chip + ".";
+    if (!dev.flashSize) return "Can't read the flash size - check the cable and try again.";
+    if (dev.flashSize !== cur.flash.size) {
+      var other = order.filter(function (id) { return profiles[id].flash.size === dev.flashSize && profiles[id].chip === cur.chip; });
+      return "This device has " + dev.flashSize.replace("MB", " MB") + " flash, " + cur.name + " has " + fsz() + "." +
+        (other.length === 1 ? " Is it a " + profiles[other[0]].name + "? Pick it above." : " Is this the right device?");
+    }
+    return "";
+  }
+  // Kas idiegta: skaidiniu lentele, otadata ir aktyvios programos antraste (0x100 baitu) -> builds.json.
+  function identify() {
+    var L = dev.loader;
+    state("Reading what is installed…");
+    return L.readFlash(0x8000, 0xC00).then(function (pt) {
+      dev.parts = parseParts(pt);
+      return L.readFlash(0xE000, 0x2000);
+    }).then(function (ota) {
+      var app = activeApp(dev.parts, ota);
+      dev.appOffset = app ? app.offset : 0x10000;
+      return L.readFlash(dev.appOffset, 0x100);
+    }).then(function (h) {
+      var a = appDesc(h, 0), w = a ? whatFirmware(h, a) : null;
+      dev.fw = w;
+      var now = w ? w.text : a ? "unknown firmware (not a published " + cur.name + " release - maybe the original one)" : "no firmware found";
+      log("Partitions: " + dev.parts.map(function (p) { return p.name + "@0x" + p.offset.toString(16); }).join(", ") + "; active app at 0x" + dev.appOffset.toString(16));
+      state("✓ " + dev.chip + " · " + dev.flashSize.replace("MB", " MB") + " flash · MAC " + dev.mac + " · now: " + now);
+      if (w && w.other) throw new Error("This device runs " + w.text + " - pick " + profiles[w.id].name + " above.");
+      if (!w || !w.ours) log("Tip: make a backup before installing - it is the only way back.");
+    });
+  }
+  // reset: grazina irengini i iprasta paleidima; note: busenos eilute vietoj iprastos.
+  function disconnect(reset, note) {
+    var d = dev;
+    dev = null;
+    $("connect").textContent = "Connect";
+    var p = Promise.resolve();
+    if (d && reset) p = d.loader.after("hard_reset").catch(function () {});
+    return p.then(function () { return d ? d.transport.disconnect().catch(function () {}) : null; }).then(function () {
+      setBusy(false);
+      state(note || IDLE_TEXT);
+      if (reset && d) log("Disconnected, the device restarts normally.");
+    });
+  }
+
+  // ---- Kopija: visas flash -> .bin + .json pasas (vienas narsykles atsisiuntimas kiekvienam) ----
+  function save(name, data, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+  }
+  function backup() {
+    if (!dev || busy) return;
+    var size = SIZES[dev.flashSize], t0 = Date.now(), last = 0;
+    setBusy(true);
+    log("Backup: reading " + fsz() + "…");
+    dev.loader.readFlash(0, size, function (pkt, got, total) {
+      if (got - last < 65536 && got < total) return;
+      last = got;
+      var s = (Date.now() - t0) / 1000, left = got ? Math.round(s * (total - got) / got) : 0;
+      state("Backing up " + mb(got) + " of " + mb(total) + " (" + Math.floor(got * 100 / total) + " %), about " + left + " s left");
+    }).then(function (b) {
+      var secs = Math.round((Date.now() - t0) / 1000);
+      return sha256hex(b).then(function (h) {
+        var w = whatFirmware(b, appDesc(b, dev.appOffset));
+        var d = new Date(), stamp = d.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+        var base = cur.id + "-backup-" + dev.mac.replace(/:/g, "") + "-" + stamp;
+        var pass = { tool: "TinyOwl firmware flasher", product: cur.id, chip: dev.chip, mac: dev.mac, flashSize: dev.flashSize,
+          size: b.length, sha256: h, firmware: w ? w.text : "unknown", date: d.toISOString(), readSeconds: secs };
+        save(base + ".bin", b, "application/octet-stream");
+        save(base + ".json", JSON.stringify(pass, null, 2) + "\n", "application/json");
+        log("Backup done in " + secs + " s: " + base + ".bin, sha256 " + h + (w ? ", " + w.text : ""));
+        state("✓ Backup saved: " + base + ".bin (+ .json). Keep both together.");
+        setBusy(false);
+      });
+    }).catch(function (e) {
+      log("Backup failed: " + (e && e.message ? e.message : e));
+      var note = "✗ Backup failed - connect and try again" + (slow ? "." : " (the next connection uses " + cur.usb.baudSafe + " baud).");
+      slow = true;
+      disconnect(true, note);
+    });
+  }
+
+  function init() {
+    $("noserial").hidden = "serial" in navigator;
+    $("pick").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-id]");
+      if (b) select(b.dataset.id, true);
+    });
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.addEventListener("click", function () { tabs(b.dataset.tab); }); });
+    document.querySelectorAll('input[name="src"]').forEach(function (r) {
+      r.addEventListener("change", function () { var f = r.value === "file"; $("srcFile").hidden = !f; $("srcRelease").hidden = f; });
+    });
+    document.querySelectorAll('input[name="ch"]').forEach(function (r) { r.addEventListener("change", drawReleases); });
+    $("relSel").addEventListener("change", showRelease);
+    $("fwFile").addEventListener("change", checkFw);
+    $("bkFiles").addEventListener("change", checkBackup);
+    $("connect").addEventListener("click", connect);
+    document.querySelector('[data-panel="backup"] .need-conn').addEventListener("click", backup);
+    window.addEventListener("beforeunload", function (e) { if (busy) { e.preventDefault(); e.returnValue = ""; } });
+    $("copyLog").addEventListener("click", function () { navigator.clipboard.writeText($("log").textContent); });
+
+    fetch("/profiles/index.json").then(function (r) { return r.json(); }).then(function (ids) {
+      order = ids;
+      return Promise.all(ids.map(function (id) { return fetch("/profiles/" + id + ".json").then(function (r) { return r.json(); }); }));
+    }).then(function (list) {
+      list.forEach(function (p) { profiles[p.id] = p; });
+      var w = wanted();
+      if (w) select(w, false); else drawPicker();
+      loadBuilds();
+      log(w ? "Opened for " + profiles[w].name + "." : "Pick your device.");
+    }).catch(function (e) { log("Can't load device profiles: " + e.message); });
+  }
+  init();
+})();

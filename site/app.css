@@ -1,0 +1,52 @@
+/* Diegiklio puslapio priedas prie tinyowllabs style.css (tokenai --bg --fg --muted --accent --line --soft is ten). */
+:root { --ok: #1f9d55; --bad: #d64545; --warn: #b7791f; }
+:root[data-theme="dark"] { --ok: #48bb78; --bad: #f56565; --warn: #ecc94b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ok: #48bb78; --bad: #f56565; --warn: #ecc94b; } }
+
+header.brand { margin: 8px 0 8px; }
+code { background: var(--soft); border-radius: 6px; padding: 1px 5px; font-size: 14px; }
+
+/* Įrenginių kortelės - kaip tinyowllabs .products li: visas plotis, po pusę; aprašas, specifikacija ir
+   nuorodos kortelėje (atskiro aprašo bloko nėra). Pažymėta - akcento rėmelis. */
+.pick { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pick li { background: var(--soft); border: 2px solid transparent; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; }
+/* Pasirinkta kortelė: akcento rėmelis, šiltas fonas ir varnelė kampe - kad būtų aišku, ką diegsi. */
+.pick li { position: relative; }
+.pick li.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--soft)); }
+.pick li.on::after { content: ""; position: absolute; top: -9px; right: -9px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M6 12.5l4 4 8-9%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") center/16px no-repeat;
+  box-shadow: 0 0 0 3px var(--bg); }
+.pick button { width: 100%; display: flex; gap: 14px; align-items: flex-start; text-align: left; background: none; color: var(--fg);
+  border: 0; padding: 0; cursor: pointer; font: inherit; flex: 1; }
+.pick img, .pick .ph { width: 88px; height: 88px; border-radius: 12px; object-fit: cover; flex: none; }
+.pick b { display: block; font-size: 18px; line-height: 1.3; margin-bottom: 4px; }
+.pick small { color: var(--muted); font-size: 15px; line-height: 1.4; display: block; }
+.pick small.spec { font-size: 14px; margin-top: 6px; }
+.pick .links { font-size: 14px; margin: 10px 0 0; }
+
+.ph { display: grid; place-items: center; background: var(--line); color: var(--muted); font-size: 12px; text-align: center; }
+
+
+#devWarn { margin-top: 12px; }
+.note { border-left: 3px solid var(--line); background: var(--soft); border-radius: 8px; padding: 8px 12px; font-size: 15px; }
+.note.warn { border-color: var(--accent); }
+.note.bad { border-color: var(--bad); }
+
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+button.btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; min-height: 40px; }
+button.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn2 { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 99px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 14px; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 8px 14px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-color: var(--accent); }
+.panel > * { margin: 0 0 12px; }
+.seg { display: flex; gap: 16px; flex-wrap: wrap; }
+.seg label, .keep { cursor: pointer; }
+select, input[type="file"] { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; max-width: 100%; }
+.check { font-size: 15px; }
+.check.ok { color: var(--ok); }
+.check.bad { color: var(--bad); }
+.check.warn { color: var(--warn); }
+
+.log { background: var(--soft); border-radius: 10px; padding: 10px 12px; font: 13px/1.45 Consolas, monospace; min-height: 60px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0 0 8px; }

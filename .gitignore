@@ -1,0 +1,5 @@
+# Bandymų kopijos ir firmware failai - ne į git (kopijose Wi-Fi slaptažodžiai)
+*.bin
+*.bin.json
+__pycache__/
+SESIJA.md

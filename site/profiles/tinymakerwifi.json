@@ -1,0 +1,58 @@
+{
+  "id": "tinymakerwifi",
+  "name": "TinyMakerWiFi",
+  "tagline": "Open WiFi firmware for the TinyMaker MSLA resin printer",
+  "image": "img/tinymakerwifi.jpg",
+  "chip": "ESP32",
+  "flash": {
+    "size": "4MB",
+    "mode": "dio",
+    "freq": "40m"
+  },
+  "usb": {
+    "bridge": "CH340",
+    "baud": 460800,
+    "baudSafe": 115200
+  },
+  "releases": {
+    "repo": "slibbinas/TinyMakerWifi",
+    "full": {
+      "asset": "firmware-full.bin",
+      "offset": 0
+    },
+    "channels": {
+      "stable": "latest",
+      "beta": "prerelease"
+    }
+  },
+  "identify": {
+    "builds": "https://slibbinas.github.io/TinyMakerWifi/builds.json"
+  },
+  "backup": {
+    "secretsIn": [
+      "nvs"
+    ]
+  },
+  "restore": {
+    "source": "user-backup-only"
+  },
+  "links": {
+    "home": "https://tinymakerwifi.com/",
+    "manual": "https://tinymakerwifi.com/manual/",
+    "issues": "https://github.com/slibbinas/TinyMakerWifi/issues"
+  },
+  "fallbacks": [
+    [
+      "Brian's web flasher",
+      "https://connect.tinymakerwifi.com/flash.php"
+    ],
+    [
+      "esptool.spacehuhn.com",
+      "https://esptool.spacehuhn.com/"
+    ],
+    [
+      "manual install",
+      "https://tinymakerwifi.com/manual/#install"
+    ]
+  ]
+}

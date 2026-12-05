@@ -1,0 +1,54 @@
+{
+  "id": "tinylaser",
+  "name": "TinyLaser",
+  "tagline": "Open firmware for the Hanboost T1 / T1 Pro laser engraver",
+  "image": "img/tinylaser.jpg",
+  "chip": "ESP32",
+  "flash": {
+    "size": "8MB",
+    "mode": "dio",
+    "freq": "80m"
+  },
+  "usb": {
+    "bridge": "CH340",
+    "baud": 460800,
+    "baudSafe": 115200
+  },
+  "releases": {
+    "repo": "slibbinas/TinyLaser",
+    "full": {
+      "asset": "firmware-full.bin",
+      "offset": 0
+    },
+    "channels": {
+      "stable": "latest",
+      "beta": "prerelease"
+    }
+  },
+  "identify": {
+    "builds": "https://laser.tinyowllabs.com/builds.json",
+    "vendor": {
+      "name": "Hanboost original firmware",
+      "marker": "Firmware:(V[0-9.]+)"
+    }
+  },
+  "backup": {
+    "secretsIn": [
+      "nvs"
+    ]
+  },
+  "restore": {
+    "source": "user-backup-only"
+  },
+  "warning": "Installing TinyLaser replaces the engraver's original firmware and may void its warranty. Make a backup first: it is the only way back, we do not distribute the original firmware.",
+  "links": {
+    "home": "https://tinyowllabs.com/tinylaser/",
+    "issues": "https://github.com/slibbinas/TinyLaser/issues"
+  },
+  "fallbacks": [
+    [
+      "esptool.spacehuhn.com",
+      "https://esptool.spacehuhn.com/"
+    ]
+  ]
+}

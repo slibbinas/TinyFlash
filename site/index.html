@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firmware flasher - TinyOwl</title>
+<meta name="description" content="Back up, install and restore firmware on TinyOwl devices straight from Chrome or Edge - nothing to install.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/app.css">
+<script>try{var q=new URLSearchParams(location.search).get("theme");if(q==="light"||q==="dark")localStorage.setItem("tema",q);var m=localStorage.getItem("tema");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m;}catch(e){}</script>
+</head>
+<body>
+<main>
+<div class="virsus">
+  <p class="crumb"><a href="https://tinyowllabs.com/">TinyOwl</a> › Firmware flasher</p>
+  <div class="theme" role="group" aria-label="Theme">
+    <button type="button" data-mode="system" title="System theme" aria-label="System theme"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+    <button type="button" data-mode="light" title="Light theme" aria-label="Light theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+    <button type="button" data-mode="dark" title="Dark theme" aria-label="Dark theme"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+  </div>
+</div>
+
+<header class="brand">
+  <span class="owlwrap"><img class="owl owl-l" src="/logo-sviesiai.png" alt=""><img class="owl owl-d" src="/logo-tamsiai.png" alt=""></span>
+  <div><b>Firmware flasher</b><span class="motto">Back up, install, restore. In your browser, nothing to install.</span></div>
+</header>
+
+<p id="noserial" class="note bad" hidden>This browser can't talk to USB devices. Open this page in <b>Chrome</b> or <b>Edge</b> on a computer.</p>
+
+<h2>1. Your device</h2>
+<ul id="pick" class="pick" role="radiogroup" aria-label="Device"></ul>
+
+<p id="devWarn" class="note warn" hidden></p>
+
+<h2>2. Connect</h2>
+<div class="row">
+  <button type="button" class="btn" id="connect">Connect</button>
+  <span class="muted" id="connState">Plug the device in with a USB data cable, then click Connect and pick its port.</span>
+</div>
+
+<h2>3. What do you want to do?</h2>
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="backup" aria-selected="true">Back up</button>
+  <button type="button" role="tab" data-tab="install" aria-selected="false">Install</button>
+  <button type="button" role="tab" data-tab="restore" aria-selected="false">Restore</button>
+</div>
+
+<div class="panel" data-panel="backup">
+  <p>Reads the whole <b class="fsz"></b> flash and saves it to your computer, together with a small <code>.json</code> passport: chip, MAC address, flash size, SHA-256 and the firmware it found.</p>
+  <p class="note warn">The backup holds your WiFi name and password. Keep it on your computer, don't post it anywhere.</p>
+  <button type="button" class="btn need-conn" disabled>Save backup</button>
+</div>
+
+<div class="panel" data-panel="install" hidden>
+  <div class="seg" role="radiogroup" aria-label="Source">
+    <label><input type="radio" name="src" value="release" checked> From a release</label>
+    <label><input type="radio" name="src" value="file"> From a file on my computer</label>
+  </div>
+  <div id="srcRelease">
+    <div class="seg" role="radiogroup" aria-label="Channel">
+      <label><input type="radio" name="ch" value="stable" checked> Stable</label>
+      <label><input type="radio" name="ch" value="beta"> Beta</label>
+    </div>
+    <select id="relSel" aria-label="Version"></select>
+    <p class="muted" id="relInfo"></p>
+  </div>
+  <div id="srcFile" hidden>
+    <input type="file" id="fwFile" accept=".bin">
+    <p class="check" id="fwCheck"></p>
+  </div>
+  <label class="keep"><input type="checkbox" id="keep" disabled> Keep my settings (update the app only) <span class="muted">- available when the device already runs this firmware</span></label>
+  <button type="button" class="btn need-conn" disabled>Install</button>
+</div>
+
+<div class="panel" data-panel="restore" hidden>
+  <p>Writes a backup made with this page back to the device. Pick the <code>.bin</code>; add its <code>.json</code> passport to check it's the right one.</p>
+  <input type="file" id="bkFiles" accept=".bin,.json" multiple>
+  <p class="check" id="bkCheck"></p>
+  <button type="button" class="btn need-conn" disabled>Restore</button>
+</div>
+
+<h2>Log</h2>
+<pre id="log" class="log"></pre>
+<button type="button" class="btn2" id="copyLog">Copy log</button>
+
+<footer>
+  <p class="muted">Can't connect? Try another USB data cable, plug straight into the computer, and install the <a href="https://github.com/slibbinas/TinyMakerWifi/tree/main/Driver">CH340 driver</a>.</p>
+  <p class="muted" id="fallback"></p>
+  <p class="muted">Made by <a href="https://tinyowllabs.com/">TinyOwl</a>. Uses <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Apache-2.0). Nothing you flash or back up leaves your computer.</p>
+</footer>
+</main>
+<script src="/tema.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

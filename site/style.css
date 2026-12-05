@@ -1,0 +1,98 @@
+:root { --bg: #fff; --fg: #0e1a33; --muted: #5c667a; --accent: #e8720c; --line: #e3e8f1; --soft: #f3f5f9; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #141416; --fg: #eee; --muted: #aaa; --accent: #f08a2c; --line: #2e2e33; --soft: #26262b; }
+}
+:root[data-theme="dark"] { --bg: #141416; --fg: #eee; --muted: #aaa; --accent: #f08a2c; --line: #2e2e33; --soft: #26262b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+a { color: var(--accent); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand img { width: 48px; height: 48px; }
+a.brand { color: inherit; text-decoration: none; }
+.brand img[src^="/tiny"] { border-radius: 12px; }
+h2 { font-size: 20px; margin: 32px 0 8px; }
+/* Privacy blokeliai - kaip pagrindinio puslapio kortelės (V 2026-12-02). */
+.blk { background: var(--soft); border-radius: 14px; padding: 16px 18px; margin: 0 0 12px; }
+.blk h2 { font-size: 18px; margin: 0 0 6px; }
+.blk p, .blk li { color: var(--muted); font-size: 15px; }
+.blk p { margin: 0 0 8px; }
+.blk p b, .blk li b { color: var(--fg); }
+.blk ul { margin: 0; padding-left: 20px; }
+.blk > :last-child { margin-bottom: 0; }
+/* Duomenų eilutė: pavadinimas, po juo kam, kur laikoma, kur siunčiama. */
+.dt { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+.blk h2 + .duom .dt:first-child { border-top: 0; padding-top: 2px; }
+.dt b { display: block; font-size: 15px; }
+.dt div { font-size: 14px; color: var(--muted); }
+.dt div b { display: inline; font-size: inherit; color: var(--fg); }
+.dt div span { color: var(--fg); }
+.brand b { display: block; font-size: 22px; line-height: 1.2; }
+.motto { display: block; font-size: 14px; color: var(--muted); font-style: italic; }
+.theme { display: flex; border: 1px solid var(--line); border-radius: 99px; padding: 3px; gap: 2px; flex: none; }
+.theme button { width: 32px; height: 28px; border: 0; border-radius: 99px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.theme button[aria-pressed="true"] { background: var(--soft); color: var(--fg); }
+.theme svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-size: clamp(28px, 6vw, 42px); line-height: 1.1; margin: 36px 0 12px; }
+.lead { font-size: 18px; color: var(--muted); margin: 0 0 32px; }
+.products { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.products li { display: flex; gap: 16px; align-items: flex-start; background: var(--soft); border-radius: 14px; padding: 16px; }
+.products img { width: 56px; height: 56px; border-radius: 14px; flex: none; }
+.products h2 { font-size: 18px; margin: 0 0 4px; }
+.products h2 a { color: inherit; text-decoration: none; }
+.products p { margin: 0 0 6px; color: var(--muted); font-size: 15px; }
+.products .links { font-size: 14px; margin: 0; }
+.soon { font-style: italic; }
+.tag { font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; vertical-align: 2px; margin-left: 4px; }
+footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px; }
+footer p { margin: 0 0 6px; }
+.muted { color: var(--muted); font-size: 14px; }
+
+/* Trys laikrodziai po ivadu (V 2026-09-26): vidurinis didesnis, telefone visi vienoje eileje. */
+.ekranai { display: flex; justify-content: center; align-items: center; gap: 2%; margin: 28px 0 8px; }
+.ekranai img { width: 30%; max-width: 210px; height: auto; display: block; }
+.ekranai img.vidurys { width: 36%; max-width: 250px; }
+/* Grizimo eilute: visada smulkesne uz teksta ir antrastes. */
+.crumb { margin: 0 0 16px; font-size: 12px; color: var(--muted); }
+.crumb a { text-decoration: none; }
+/* Virsutine eilute vidiniuose puslapiuose: grizimo eilute kaireje, temos jungiklis desineje. */
+.virsus { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 16px; }
+.virsus .crumb { margin: 0; }
+/* Kvietimas testuoti produkto puslapyje. */
+.testas { background: var(--soft); border-radius: 14px; padding: 16px 18px; margin: 28px 0; }
+.testas h2 { font-size: 18px; margin: 0 0 6px; }
+.testas p { margin: 0 0 12px; }
+.testas p:last-child { margin: 0; }
+.btn { display: inline-block; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; padding: 8px 16px; border-radius: 99px; }
+/* Kortelės nuorodų eilutė: kairėje puslapiai, dešinėje „Coming to Google Play“ + „Apply to test“. */
+.products li > div { flex: 1; }
+.products .eil { display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.testui { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.testui a { font-weight: 600; text-decoration: none; border: 1px solid var(--accent); border-radius: 99px; padding: 1px 10px; }
+/* Kilmes eilute apacioje (V 2026-10-29: ES duoda pasitikejimo). */
+.madein { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.madein .sep, .madein .ct { font-weight: 400; }
+.madein .eu { width: 24px; height: 16px; flex: none; }
+/* Logotipas be plyteles (V 2026-10-29): tamsioje temoje balta pelėda, šviesioje - su 1,5 px tamsiu rėmeliu.
+   Failuose 12 px paraštė rėmeliui, tad 54 px su -3 px = tas pats 48 px ženklas. */
+.brand .owlwrap { position: relative; flex: none; width: 54px; height: 54px; margin: -3px; }
+.brand img.owl { width: 54px; height: 54px; }
+.brand img.owl-d { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand img.owl-l { display: none; }
+  :root:not([data-theme="light"]) .brand img.owl-d { display: block; }
+}
+:root[data-theme="dark"] .brand img.owl-l { display: none; }
+:root[data-theme="dark"] .brand img.owl-d { display: block; }
+/* Helovynas: raudonos pulsuojančios akys virš oranžinių (akių vietos išmatuotos logotipe). */
+.brand .eye { display: none; }
+.halloween .brand .eye { display: block; position: absolute; top: 56.9%; width: 15%; height: 15%; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #1a0000 0 22%, #ff2a2a 32%, #b30000 64%, rgba(179, 0, 0, 0) 74%);
+  animation: akis 1.6s ease-in-out infinite; }
+@keyframes akis {
+  0%, 100% { opacity: .8; box-shadow: 0 0 3px 1px rgba(255, 0, 0, .35); }
+  50% { opacity: 1; box-shadow: 0 0 10px 4px rgba(255, 30, 30, .85); }
+}
+@media (prefers-reduced-motion: reduce) { .halloween .brand .eye { animation: none; } }
