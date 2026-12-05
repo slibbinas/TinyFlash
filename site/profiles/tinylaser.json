@@ -42,6 +42,7 @@
   },
   "warning": "Installing TinyLaser replaces the engraver's original firmware and may void its warranty. Make a backup first: it is the only way back, we do not distribute the original firmware.",
   "links": {
+    "home": "https://tinyowllabs.com/tinylaser/",
     "issues": "https://github.com/slibbinas/TinyLaser/issues"
   },
   "fallbacks": [
