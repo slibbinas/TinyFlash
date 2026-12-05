@@ -100,11 +100,12 @@
   <p class="next" id="resNext"></p>
 </div>
 
-<details class="details">
-  <summary>Details</summary>
-  <pre id="log" class="log"></pre>
-</details>
-<button type="button" class="btn2" id="copyLog">Copy log</button>
+<h2>Log</h2>
+<div class="conn logrow">
+  <button type="button" class="btn2 logbtn" id="copyLog">Copy log</button>
+  <details id="logBox"><summary><span class="lt">Show log</span><span class="muted" id="logInfo"></span><span class="er" id="logErr" hidden>error</span></summary></details>
+</div>
+<pre id="log" class="log" hidden></pre>
 
 <footer>
   <p class="muted">Can't connect? Try another USB data cable, plug straight into the computer, and install the <a href="https://github.com/slibbinas/TinyMakerWifi/tree/main/Driver">CH340 driver</a>.</p>

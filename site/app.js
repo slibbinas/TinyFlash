@@ -6,9 +6,20 @@
   var profiles = {}, order = [], cur = null, releases = [];
   var SIZES = { "4MB": 4 << 20, "8MB": 8 << 20, "16MB": 16 << 20 };
 
+  // Zurnalas (V 2026-12-05, pagal Connect eilutes logika): [Copy log] kaireje, salia „Show log · N lines“; langelis po eilute.
+  var logLines = 0;
   function log(msg) {
     var t = new Date().toTimeString().slice(0, 8);
     $("log").textContent += "[" + t + "] " + msg + "\n";
+    $("log").scrollTop = $("log").scrollHeight;
+    logLines++;
+    $("logInfo").textContent = " · " + logLines + (logLines === 1 ? " line" : " lines");
+  }
+  // Klaida: zurnalas atsiveria pats ir nuslenka iki paskutines eilutes, eiluteje raudonas „error“.
+  function logError() {
+    $("logErr").hidden = false;
+    $("logBox").open = true;
+    $("log").hidden = false;
     $("log").scrollTop = $("log").scrollHeight;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -453,11 +464,12 @@
     }
     log(what + " failed: " + msg);
     if (dev && wrote) {
-      disconnect(true).then(function () { result("bad", "✗ " + what + " failed", msg + " " + advice, [CONNECT_AGAIN, COPY_LOG]); });
+      disconnect(true).then(function () { result("bad", "✗ " + what + " failed", msg + " " + advice, [CONNECT_AGAIN, COPY_LOG]); logError(); });
       return;
     }
     setBusy(false);
     result("bad", "✗ " + msg, "", [COPY_LOG]);
+    logError();
   }
 
   // ---- Diegimas (laida per /gh tarpininka arba failas diske) ----
@@ -642,7 +654,7 @@
       var msg = e && e.message ? e.message : String(e);
       log("Connection failed: " + msg);
       if (!slow && /timeout|timed out|sync|Failed to connect|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
-      disconnect(true, "✗ " + msg);
+      disconnect(true, "✗ " + msg).then(logError);
     });
   }
   // Ar prijungtas tas irenginys, kurio profilis pasirinktas: lustas ir flash dydis.
@@ -773,7 +785,7 @@
       log("Backup failed: " + msg);
       var tip = slow ? "" : " The next connection uses the slower " + cur.usb.baudSafe + " baud.";
       slow = true;
-      disconnect(true).then(function () { result("bad", "✗ Backup failed", msg + tip, [CONNECT_AGAIN, COPY_LOG]); });
+      disconnect(true).then(function () { result("bad", "✗ Backup failed", msg + tip, [CONNECT_AGAIN, COPY_LOG]); logError(); });
     });
   }
 
@@ -801,6 +813,7 @@
     $("rsBtn").addEventListener("click", restore);
     window.addEventListener("beforeunload", function (e) { if (busy) { e.preventDefault(); e.returnValue = ""; } });
     $("copyLog").addEventListener("click", function () { navigator.clipboard.writeText($("log").textContent); });
+    $("logBox").addEventListener("toggle", function () { $("log").hidden = !$("logBox").open; if ($("logBox").open) $("log").scrollTop = $("log").scrollHeight; });
 
     fetch("/profiles/index.json").then(function (r) { return r.json(); }).then(function (ids) {
       order = ids;

@@ -95,9 +95,16 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 #connState.ok { color: var(--ok); font-weight: 600; }
 #connState.bad { color: var(--bad); font-weight: 600; }
 
-.details { margin: 22px 0 8px; }
-.details summary { cursor: pointer; color: var(--muted); font-size: 14px; margin: 0 0 8px; }
-.details[open] summary { color: var(--fg); }
+/* Zurnalo eilute - kaip Connect eilute: tokio pat dydzio mygtukas kaireje, tokio pat aukscio eilute. */
+.logrow { min-height: 52px; }
+.logbtn { flex: none; min-width: 120px; min-height: 40px; padding: 7px 16px; font-size: 16px; border-width: 1.5px; }
+#logBox summary { list-style: none; cursor: pointer; }
+#logBox summary::-webkit-details-marker { display: none; }
+#logBox summary .lt::before { content: "▸ "; color: var(--muted); }
+#logBox[open] summary .lt::before { content: "▾ "; }
+#logBox .lt { font-weight: 600; }
+#logBox .er { color: var(--bad); font-weight: 600; font-size: 14px; margin-left: 6px; }
+#log { margin-top: 10px; }
 
 /* Kopijų sąrašas grąžinimui: struktūra - TinyFlash sesija, išvaizda - „TinyOwl svetainės“ sesija.
    Eilutė kaip pasirinkimo kortelė: apskritimas kairėje, pasirinkta - akcento rėmelis ir pilnas apskritimas. */
