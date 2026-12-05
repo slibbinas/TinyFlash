@@ -142,3 +142,7 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 /* Telefone mygtukas atskiroje eilutėje po įrenginiu, kad tekstas nebūtų suspaustas į siaurą stulpelį. */
 .conn-t { flex: 1; }
 @media (max-width: 520px) { .conn { flex-wrap: wrap; } .conn > #connect { order: 3; width: 100%; } }
+
+/* Kopijavimo atsakymas ant mygtuko - 2 s. */
+.btn2.copied { border-color: var(--ok); color: var(--ok); }
+.btn2.copyfail { border-color: var(--bad); color: var(--bad); }

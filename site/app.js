@@ -21,6 +21,7 @@
     $("logBox").open = true;
     $("log").hidden = false;
     $("log").scrollTop = $("log").scrollHeight;
+    requestAnimationFrame(function () { $("log").scrollTop = $("log").scrollHeight; });
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function photo(p, cls) {
@@ -394,7 +395,18 @@
   }
   function clearResult() { $("run").hidden = true; $("result").hidden = true; }
   var CONNECT_AGAIN = { label: "Connect again", fn: function () { connect(); } };
-  var COPY_LOG = { label: "Copy log", fn: function () { navigator.clipboard.writeText($("log").textContent); } };
+  // Kopijavimas su atsakymu ant paties mygtuko (V 2026-12-05: paspaudus nesimate, ar nukopijuota).
+  function copyLog(btn) {
+    var was = btn.textContent;
+    navigator.clipboard.writeText($("log").textContent).then(function () {
+      btn.textContent = "✓ Copied"; btn.classList.add("copied");
+    }, function () {
+      btn.textContent = "Copy failed"; btn.classList.add("copyfail");
+    }).then(function () {
+      setTimeout(function () { btn.textContent = was; btn.classList.remove("copied", "copyfail"); }, 2000);
+    });
+  }
+  var COPY_LOG = { label: "Copy log", fn: function () { copyLog(this); } };
 
   function setBusy(b) {
     busy = b;
@@ -819,7 +831,7 @@
     $("inBtn").addEventListener("click", install);
     $("rsBtn").addEventListener("click", restore);
     window.addEventListener("beforeunload", function (e) { if (busy) { e.preventDefault(); e.returnValue = ""; } });
-    $("copyLog").addEventListener("click", function () { navigator.clipboard.writeText($("log").textContent); });
+    $("copyLog").addEventListener("click", function () { copyLog(this); });
     $("logBox").addEventListener("toggle", function () { $("log").hidden = !$("logBox").open; if ($("logBox").open) $("log").scrollTop = $("log").scrollHeight; });
 
     fetch("/profiles/index.json").then(function (r) { return r.json(); }).then(function (ids) {
