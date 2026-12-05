@@ -133,3 +133,6 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .btn-dis { background: none; border: 1.5px solid var(--bad); color: var(--bad); font: inherit; font-weight: 600; border-radius: 10px; padding: 7px 16px; min-height: 40px; cursor: pointer; }
 .btn-dis:disabled { opacity: .45; cursor: not-allowed; }
 #connState { display: block; font-size: 13px; margin-top: 2px; }
+/* Telefone mygtukas atskiroje eilutėje po įrenginiu, kad tekstas nebūtų suspaustas į siaurą stulpelį. */
+.conn-t { flex: 1; }
+@media (max-width: 520px) { .conn { flex-wrap: wrap; } .conn > #connect { order: 3; width: 100%; } }
