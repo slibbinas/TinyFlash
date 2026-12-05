@@ -3,3 +3,6 @@
 *.bin.json
 __pycache__/
 SESIJA.md
+.wrangler/
+.dev.vars*
+node_modules/
