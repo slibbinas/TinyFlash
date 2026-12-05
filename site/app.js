@@ -427,6 +427,19 @@
     return parts.filter(function (p) { return p.type === 0; })[0] || null;
   }
 
+  // esptool-js 0.7.1 readFlash() neperskaito stub'o atsiunciamo 16 baitu MD5 kadro po duomenu: jis lieka buferyje,
+  // ir kita komanda gauna ji vietoj atsakymo („Serial data stream stopped“, esptool-js PR #274, CH340).
+  // Cia ji perskaitom ir palyginam su gautais duomenimis - kaip daro Python esptool.
+  function readChecked(L, addr, size, cb) {
+    return L.readFlash(addr, size, cb).then(function (data) {
+      return L.transport.read(L.FLASH_READ_TIMEOUT).then(function (digest) {
+        if (digest.length !== 16) throw new Error("Unexpected answer after reading flash (" + digest.length + " bytes instead of the 16-byte checksum).");
+        if (hex(digest) !== md5hex(data)) throw new Error("Read check failed at 0x" + addr.toString(16) + " (MD5 differs) - noise on the USB line, try again.");
+        return data;
+      });
+    });
+  }
+
   function connect() {
     if (dev) { disconnect(true); return; }
     if (!cur) { log("Pick your device first."); return; }
@@ -461,7 +474,7 @@
       if (!port) { log("No port picked."); return; }
       var msg = e && e.message ? e.message : String(e);
       log("Connection failed: " + msg);
-      if (!slow && /timeout|timed out|sync|Failed to connect/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
+      if (!slow && /timeout|timed out|sync|Failed to connect|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
       disconnect(true, "✗ " + msg);
     });
   }
@@ -480,13 +493,13 @@
   function identify() {
     var L = dev.loader;
     state("Reading what is installed…");
-    return L.readFlash(0x8000, 0xC00).then(function (pt) {
+    return readChecked(L, 0x8000, 0xC00).then(function (pt) {
       dev.parts = parseParts(pt);
-      return L.readFlash(0xE000, 0x2000);
+      return readChecked(L, 0xE000, 0x2000);
     }).then(function (ota) {
       var app = activeApp(dev.parts, ota);
       dev.appOffset = app ? app.offset : 0x10000;
-      return L.readFlash(dev.appOffset, 0x100);
+      return readChecked(L, dev.appOffset, 0x100);
     }).then(function (h) {
       var a = appDesc(h, 0), w = a ? whatFirmware(h, a) : null;
       dev.fw = w;
@@ -513,20 +526,38 @@
     });
   }
 
-  // ---- Kopija: visas flash -> .bin + .json pasas (vienas narsykles atsisiuntimas kiekvienam) ----
-  function save(name, data, type) {
+  // ---- Kopija: visas flash -> .bin + .json pasas ----
+  // Abu failai rasomi i viena naudotojo pasirinkta aplanka (File System Access): du atskiri atsisiuntimai
+  // Chrome antrajam klausia leidimo arba „Save as“ lango, ir 2026-12-05 pasas taip ir neissisaugojo.
+  function save(dir, name, data, type) {
+    if (dir) {
+      return dir.getFileHandle(name, { create: true }).then(function (fh) { return fh.createWritable(); })
+        .then(function (w) { return w.write(new Blob([data], { type: type })).then(function () { return w.close(); }); })
+        .catch(function (e) { log("Can't write " + name + " into the folder (" + e.message + ") - downloading it instead."); return save(null, name, data, type); });
+    }
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([data], { type: type }));
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+    return Promise.resolve();
+  }
+  function stampLocal(d) {
+    function z(n) { return ("0" + n).slice(-2); }
+    return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes());
   }
   function backup() {
     if (!dev || busy) return;
+    // Aplanka klausiam iskart paspaudus (narsykle leidzia tik tada), ne po 3 min skaitymo.
+    var pick = window.showDirectoryPicker ? window.showDirectoryPicker({ id: "tinyflash-backup", mode: "readwrite" }) : Promise.resolve(null);
+    pick.then(function (dir) { runBackup(dir); }, function () { log("Backup cancelled: no folder picked."); });
+  }
+  function runBackup(dir) {
+    if (!dev || busy) return;
     var size = SIZES[dev.flashSize], t0 = Date.now(), last = 0;
     setBusy(true);
-    log("Backup: reading " + fsz() + "…");
-    dev.loader.readFlash(0, size, function (pkt, got, total) {
+    log("Backup: reading " + fsz() + (dir ? " into folder „" + dir.name + "“" : "") + "…");
+    readChecked(dev.loader, 0, size, function (pkt, got, total) {
       if (got - last < 65536 && got < total) return;
       last = got;
       var s = (Date.now() - t0) / 1000, left = got ? Math.round(s * (total - got) / got) : 0;
@@ -535,16 +566,18 @@
       var secs = Math.round((Date.now() - t0) / 1000);
       return sha256hex(b).then(function (h) {
         var w = whatFirmware(b, appDesc(b, dev.appOffset));
-        var d = new Date(), stamp = d.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-        var base = cur.id + "-backup-" + dev.mac.replace(/:/g, "") + "-" + stamp;
+        var d = new Date();
+        var base = cur.id + "-backup-" + dev.mac.replace(/:/g, "") + "-" + stampLocal(d);
         var pass = { tool: "TinyOwl firmware flasher", product: cur.id, chip: dev.chip, mac: dev.mac, flashSize: dev.flashSize,
           size: b.length, sha256: h, firmware: w ? w.text : "unknown", date: d.toISOString(), readSeconds: secs };
-        save(base + ".bin", b, "application/octet-stream");
-        save(base + ".json", JSON.stringify(pass, null, 2) + "\n", "application/json");
-        dev.backedUp = true;
-        log("Backup done in " + secs + " s: " + base + ".bin, sha256 " + h + (w ? ", " + w.text : ""));
-        state("✓ Backup saved: " + base + ".bin (+ .json). Keep both together.");
-        setBusy(false);
+        return save(dir, base + ".bin", b, "application/octet-stream").then(function () {
+          return save(dir, base + ".json", JSON.stringify(pass, null, 2) + "\n", "application/json");
+        }).then(function () {
+          dev.backedUp = true;
+          log("Backup done in " + secs + " s: " + base + ".bin + .json, sha256 " + h + (w ? ", " + w.text : ""));
+          state("✓ Backup saved" + (dir ? " in „" + dir.name + "“" : "") + ": " + base + ".bin + .json. Keep both together.");
+          setBusy(false);
+        });
       });
     }).catch(function (e) {
       log("Backup failed: " + (e && e.message ? e.message : e));
