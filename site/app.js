@@ -58,6 +58,7 @@
     }
     $("fwCheck").textContent = ""; $("bkCheck").textContent = "";
     $("fwFile").value = ""; $("bkFiles").value = "";
+    bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = "";
     loadReleases();
   }
 
@@ -207,11 +208,81 @@
   }
   // Kopijos patikra: dydis = flash dydis, SHA-256 = paso, ne kito produkto, MAC = prijungto irenginio (jei prijungta).
   // Grazina { ok, warn, msg, bytes, name, fw }; ta pacia naudoja ir rodymas, ir grazinimas.
-  function backupVerdict() {
+  // ---- Kopijos pasirinkimas: aplankas su kopiju sarasu (V 2026-12-05: du failus zymeti su Ctrl - neaisku) ----
+  // Narsykle is vieno pasirinkto failo gretimo neperskaito, tad renkamas aplankas: randami .bin, kuriu dydis = flash
+  // dydis, ir ju pasai (tas pats vardas, .json). Kito irenginio ar produkto kopijos rodomos, bet pasirinkti negalima.
+  var bkChosen = null; // { bin: File, json: File|null }
+  function chooseBackupFolder() {
+    window.showDirectoryPicker({ id: "tinyflash-backup", mode: "read" }).then(function (dir) {
+      var files = {};
+      var it = dir.values();
+      function next() {
+        return it.next().then(function (r) {
+          if (r.done) return;
+          if (r.value.kind === "file") files[r.value.name] = r.value;
+          return next();
+        });
+      }
+      return next().then(function () { return listBackups(dir.name, files); });
+    }, function () { /* langas uzdarytas - nieko nekeiciam */ });
+  }
+  function listBackups(dirName, files) {
+    var need = SIZES[cur.flash.size];
+    var bins = Object.keys(files).filter(function (n) { return /\.bin$/i.test(n); });
+    return Promise.all(bins.map(function (n) {
+      var jn = n.replace(/\.bin$/i, ".json");
+      return files[n].getFile().then(function (bf) {
+        if (bf.size !== need) return null;
+        var row = { bin: bf, json: null, pass: null, name: n };
+        if (!files[jn]) return row;
+        return files[jn].getFile().then(function (jf) {
+          row.json = jf;
+          return jf.text().then(JSON.parse).then(function (p) { row.pass = p; }, function () { row.pass = "bad"; }).then(function () { return row; });
+        });
+      });
+    })).then(function (rows) {
+      rows = rows.filter(Boolean).sort(function (a, b) {
+        var da = a.pass && a.pass.date || "", db = b.pass && b.pass.date || "";
+        return db.localeCompare(da) || b.name.localeCompare(a.name);
+      });
+      var ul = $("bkList");
+      ul.innerHTML = "";
+      ul.hidden = false;
+      bkChosen = null;
+      $("bkCheck").textContent = "";
+      if (!rows.length) {
+        ul.innerHTML = "<li class=\"none\">No " + esc(fsz()) + " backups in folder „" + esc(dirName) + "“.</li>";
+        return;
+      }
+      rows.forEach(function (r) {
+        var p = r.pass && r.pass !== "bad" ? r.pass : null;
+        var other = p && p.product && p.product !== cur.id ? profiles[p.product] ? profiles[p.product].name : p.product : null;
+        var sameDev = p && p.mac && dev && p.mac.toLowerCase() === String(dev.mac).toLowerCase();
+        var when = p && p.date ? new Date(p.date).toLocaleString() : r.name;
+        var who = !p ? "no passport - can't check the device" : other ? other + " backup" : sameDev ? "this device" : "another device (MAC " + (p.mac || "?") + ")";
+        var li = document.createElement("li");
+        var b = document.createElement("button");
+        b.type = "button";
+        b.disabled = !!other || (p && !sameDev);
+        b.innerHTML = "<b>" + esc(when) + "</b><span>" + esc(who) + (p && p.firmware ? " · " + esc(p.firmware) : "") + "</span><small>" + esc(r.name) + "</small>";
+        b.addEventListener("click", function () {
+          ul.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
+          bkChosen = { bin: r.bin, json: r.json };
+          checkBackup();
+        });
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    });
+  }
+  function backupFiles() {
+    if (bkChosen) return bkChosen;
     var fs = Array.prototype.slice.call($("bkFiles").files);
-    var bin = fs.filter(function (f) { return /\.bin$/i.test(f.name); })[0];
-    var js = fs.filter(function (f) { return /\.json$/i.test(f.name); })[0];
-    if (!bin) return Promise.resolve(fs.length ? { ok: false, msg: "Pick the backup .bin file." } : null);
+    return { bin: fs.filter(function (f) { return /\.bin$/i.test(f.name); })[0], json: fs.filter(function (f) { return /\.json$/i.test(f.name); })[0] || null, any: fs.length };
+  }
+  function backupVerdict() {
+    var sel = backupFiles(), bin = sel.bin, js = sel.json;
+    if (!bin) return Promise.resolve(sel.any ? { ok: false, msg: "Pick the backup .bin file." } : null);
     return Promise.all([readFile(bin), js ? js.text().then(JSON.parse).catch(function () { return "bad"; }) : null]).then(function (x) {
       var b = x[0], pass = x[1], v = { ok: true, bytes: b, name: bin.name };
       if (b.length !== SIZES[cur.flash.size]) {
@@ -332,7 +403,7 @@
     setBusy(true);
     clearResult();
     backupVerdict().then(function (v) {
-      if (!v) throw new Error("Pick the backup .bin file (and its .json passport).");
+      if (!v) throw new Error(window.showDirectoryPicker ? "Choose the backup folder and pick a backup in the list." : "Pick the backup .bin file and its .json passport.");
       if (!v.ok) throw new Error(v.msg);
       label = v.name;
       if (v.warn && !confirm(v.msg + "\n\nRestore it anyway?")) throw new Error(CANCEL);
@@ -707,7 +778,9 @@
     document.querySelectorAll('input[name="ch"]').forEach(function (r) { r.addEventListener("change", function () { drawReleases(); labels(); }); });
     $("relSel").addEventListener("change", function () { showRelease(); labels(); });
     $("fwFile").addEventListener("change", function () { checkFw(); labels(); });
-    $("bkFiles").addEventListener("change", checkBackup);
+    $("bkFiles").addEventListener("change", function () { bkChosen = null; checkBackup(); });
+    $("bkDir").addEventListener("click", chooseBackupFolder);
+    if (!window.showDirectoryPicker) { $("bkDir").hidden = true; $("bkPick").hidden = false; }
     $("connect").addEventListener("click", connect);
     $("bkBtn").addEventListener("click", backup);
     $("inBtn").addEventListener("click", install);

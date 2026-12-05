@@ -76,8 +76,10 @@
 </div>
 
 <div class="panel" data-panel="restore" hidden>
-  <p>Writes a backup made with this page back to the device. Pick the <code>.bin</code>; add its <code>.json</code> passport to check it's the right one.</p>
-  <input type="file" id="bkFiles" accept=".bin,.json" multiple>
+  <p>Writes a backup back to the device: firmware, settings and WiFi, as they were when the backup was made.</p>
+  <button type="button" class="btn2" id="bkDir">Choose backup folder</button>
+  <ul id="bkList" class="bklist" hidden></ul>
+  <p id="bkPick" hidden>Pick the backup <code>.bin</code> and its <code>.json</code> passport together (hold Ctrl): <input type="file" id="bkFiles" accept=".bin,.json" multiple></p>
   <p class="check" id="bkCheck"></p>
   <button type="button" class="btn need-conn" id="rsBtn" disabled>Restore this backup</button>
 </div>
