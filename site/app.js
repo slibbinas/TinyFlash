@@ -63,17 +63,20 @@
     }).join("");
   }
 
+  // Kitas produktas = naujas etapas: nieko is ankstesnio (zurnalo, rezultato, failu, kopiju saraso, laidos,
+  // „Stable/Beta“ ir „From a file“ pasirinkimo) nelieka. Ta pati kortele dar karta - nieko nekeicia.
   function select(id, push) {
-    var changed = cur && cur.id !== id;
+    if (cur && cur.id === id) return;
     cur = profiles[id];
-    if (changed) {
-      clearLog();
-      clearResult();
-      slow = false;
-      state(IDLE_TEXT);
-      log("Selected " + cur.name + ".");
-      if (buildsMissing[id]) log("Version list of " + cur.name + " is not published yet - versions are shown only for published releases.");
-    }
+    clearLog();
+    clearResult();
+    slow = false;
+    state(IDLE_TEXT);
+    log("Selected " + cur.name + ".");
+    if (buildsMissing[id]) log("Version list of " + cur.name + " is not published yet - versions are shown only for published releases.");
+    document.querySelector('input[name="src"][value="release"]').checked = true;
+    document.querySelector('input[name="ch"][value="stable"]').checked = true;
+    $("srcFile").hidden = true; $("srcRelease").hidden = false;
     drawPicker();
     $("devWarn").hidden = !cur.warning;
     $("devWarn").textContent = cur.warning || "";
@@ -90,9 +93,11 @@
       u.searchParams.delete("product");
       history.replaceState(null, "", u.href);
     }
-    $("fwCheck").textContent = ""; $("bkCheck").textContent = "";
+    $("fwCheck").textContent = ""; $("bkCheck").textContent = ""; bkSeq++;
     $("fwFile").value = ""; $("bkFiles").value = "";
     bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = "";
+    releases = [];
+    labels();
     loadReleases();
   }
 
@@ -112,6 +117,7 @@
         if (cur.releases.repo !== repo) return;
         releases = [];
         $("relSel").innerHTML = "<option>No releases yet</option>";
+        labels();
         log("Releases of " + repo + ": " + e.message);
       });
   }
@@ -227,8 +233,10 @@
   function checkFw() {
     var f = $("fwFile").files[0], out = $("fwCheck");
     if (!f) { out.textContent = ""; return; }
+    var pid = cur.id;
     readFile(f).then(function (b) {
       return inspect(b).then(function (r) {
+        if (cur.id !== pid || $("fwFile").files[0] !== f) return;
         var s = describe(r, b);
         out.className = "check " + (!r.ok ? "bad" : r.warn ? "warn" : "ok");
         out.textContent = (!r.ok ? "✗ " : r.warn ? "! " : "✓ ") + f.name + ": " + s;
@@ -263,7 +271,7 @@
     }, function () { /* langas uzdarytas - nieko nekeiciam */ });
   }
   function listBackups(dirName, files) {
-    var need = SIZES[cur.flash.size];
+    var need = SIZES[cur.flash.size], pid = cur.id;
     var bins = Object.keys(files).filter(function (n) { return /\.bin$/i.test(n); });
     return Promise.all(bins.map(function (n) {
       var jn = n.replace(/\.bin$/i, ".json");
@@ -277,6 +285,7 @@
         });
       });
     })).then(function (rows) {
+      if (cur.id !== pid) return;
       rows = rows.filter(Boolean).sort(function (a, b) {
         var da = a.pass && a.pass.date || "", db = b.pass && b.pass.date || "";
         return db.localeCompare(da) || b.name.localeCompare(a.name);
@@ -346,9 +355,11 @@
       });
     });
   }
+  var bkSeq = 0;
   function checkBackup() {
-    var out = $("bkCheck");
+    var out = $("bkCheck"), my = ++bkSeq;
     backupVerdict().then(function (v) {
+      if (my !== bkSeq) return;
       if (!v) { out.textContent = ""; return; }
       out.className = "check " + (!v.ok ? "bad" : v.warn ? "warn" : "ok");
       out.textContent = (!v.ok ? "✗ " : v.warn ? "! " : "✓ ") + v.msg;
@@ -675,7 +686,7 @@
       clearLog();
       log(cur.name + ": connecting" + (slow ? " at the slower " + baud + " baud" : "") + ".");
       // Kopiju sarasas zymi „this device“ pagal prijungto MAC - naujam prisijungimui ji reikia rinkti is naujo.
-      bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = ""; $("bkCheck").textContent = "";
+      bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = ""; $("bkCheck").textContent = ""; $("bkFiles").value = ""; bkSeq++;
       clearResult();
       setBusy(true);
       state("Connecting…");
@@ -683,7 +694,7 @@
     }).then(function (m) {
       var transport = new m.Transport(port, false);
       var loader = new m.ESPLoader({ transport: transport, baudrate: baud, terminal: terminal, serialOptions: { bufferSize: 65536 } });
-      dev = { transport: transport, loader: loader };
+      dev = { transport: transport, loader: loader, port: port };
       return loader.main();
     }).then(function (chipName) {
       dev.chip = chipName;
@@ -876,6 +887,13 @@
       a.target = "_blank";
       a.rel = "noopener";
     });
+    // Istrauktas laidas: kol niekas nevyksta - atsijungiam ir sakom; vykstant darbui klaida ateina is paties darbo.
+    if ("serial" in navigator) navigator.serial.addEventListener("disconnect", function (e) {
+      if (!dev || e.target !== dev.port || busy) return;
+      log("The device was unplugged.");
+      clearResult();
+      disconnect(false, "✗ The device was unplugged - plug it in and click Connect.");
+    });
     $("copyLog").addEventListener("click", function () { copyLog(this); });
     $("logBox").addEventListener("toggle", function () { $("log").hidden = !$("logBox").open; if ($("logBox").open) $("log").scrollTop = $("log").scrollHeight; });
 
@@ -887,7 +905,7 @@
       var w = wanted();
       if (w) select(w, false); else drawPicker();
       loadBuilds();
-      log(w ? "Opened for " + profiles[w].name + "." : "Pick your device.");
+      if (!w) log("Pick your device.");
     }).catch(function (e) { log("Can't load device profiles: " + e.message); });
   }
   init();
