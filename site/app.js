@@ -460,7 +460,7 @@
     keepAwake(b);
     $("connect").disabled = b;
     $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
-    document.querySelectorAll(".panel .need-conn").forEach(function (x) { x.disabled = b || !dev; });
+    lockButtons();
     document.querySelectorAll(".tabs button").forEach(function (x) { x.disabled = b && x.getAttribute("aria-selected") !== "true"; });
   }
   function tabs(name) {
@@ -476,8 +476,14 @@
     if (full && !keep) return "Full image, " + mb(size) + ' · <span class="bad">WiFi and settings are erased</span>';
     return (full ? "App only" : "App image, " + mb(size)) + ' · <span class="ok">settings kept</span>';
   }
+  // Veiksmai - tik prisijungus ir ne darbo metu; Restore - tik pasirinkus kopija (V 2026-12-05: be jos rode klaida).
+  function lockButtons() {
+    document.querySelectorAll(".panel .need-conn").forEach(function (x) { x.disabled = busy || !dev; });
+    if (!bkChosen && !backupFiles().bin) $("rsBtn").disabled = true;
+  }
   function labels() {
     if (!cur) return;
+    lockButtons();
     summary("bk", "Whole " + fsz() + " flash → " + (window.showDirectoryPicker ? "a folder you choose" : "your downloads"), "Two files: .bin and its .json passport");
     var file = document.querySelector('input[name="src"]:checked').value === "file";
     if (file) {
