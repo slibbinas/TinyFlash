@@ -328,8 +328,8 @@
   var esp = null, dev = null, busy = false, slow = false;
   var IDLE_TEXT = "Plug the device in with a USB data cable, then click Connect and pick its port.";
   var CANCEL = "cancelled";
-  // Connect eilute (J3, V 2026-12-05): [ikona] Vardas · busena · Connect mygtukas arba Disconnect nuoroda toje pacioje
-  // eiluteje - akis nebegioja; ikona pilka, kol neprisijungta. Po ja - #connState: patarimas, detales ar klaida.
+  // Connect eilute (K2, V 2026-12-05): mygtukas pirmas kaireje (Connect oranzinis / Disconnect raudonas konturinis),
+  // tada [ikona] Vardas · busena; ikona pilka, kol neprisijungta. Po vardu - #connState: patarimas, detales ar klaida.
   function connView(on) {
     $("devIcon").classList.toggle("on", on);
     var st = $("connStatus");
@@ -337,7 +337,7 @@
     st.classList.toggle("ok", on);
     var b = $("connect");
     b.textContent = on ? "Disconnect" : "Connect";
-    b.className = on ? "dislink" : "btn";
+    b.className = on ? "btn-dis" : "btn";
   }
   function state(t) {
     var el = $("connState"), cls = /^✓/.test(t) ? "ok" : /^✗/.test(t) ? "bad" : "";
