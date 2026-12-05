@@ -3,6 +3,7 @@
   "name": "TinyLaser",
   "tagline": "Open firmware for the Hanboost T1 / T1 Pro laser engraver",
   "image": "img/tinylaser.jpg",
+  "icon": "img/icon-tinylaser.png",
   "chip": "ESP32",
   "flash": {
     "size": "8MB",

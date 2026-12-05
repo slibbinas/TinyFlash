@@ -115,3 +115,19 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .bklist small { font: 12.5px/1.4 Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
 .bklist .none { border-left: 3px solid var(--line); background: var(--soft); border-radius: 8px; padding: 8px 12px; color: var(--muted); font-size: 15px; }
 #bkDir { padding: 8px 16px; font-size: 15px; border-color: color-mix(in srgb, var(--fg) 30%, transparent); }
+
+/* Connect eilute (J3, V 2026-12-05) ir staciakampiai mygtukai visoje ekosistemoje (V: „staciakampiai tai mygtukai bus“).
+   Isvaizda - „TinyOwl svetaines“: klases ir id palikti. */
+.btn, .btn2, button.btn { border-radius: 10px; }
+.conn { display: flex; align-items: center; gap: 14px; }
+.dev-ic { width: 52px; height: 52px; border-radius: 12px; flex: none; filter: grayscale(1); opacity: .5; transition: filter .2s, opacity .2s; }
+.dev-ic.on { filter: none; opacity: 1; }
+.conn-t { min-width: 0; }
+.conn-l1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.conn-l1 b { font-size: 18px; }
+.conn-st { font-size: 14px; font-weight: 600; color: var(--muted); }
+.conn-st.ok { color: var(--ok); }
+.conn-l1 .btn { padding: 5px 14px; min-height: 0; font-size: 14px; }
+.dislink { background: none; border: 0; padding: 0; color: var(--bad); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.dislink:disabled { opacity: .45; cursor: not-allowed; }
+#connState { display: block; font-size: 13px; margin-top: 2px; }

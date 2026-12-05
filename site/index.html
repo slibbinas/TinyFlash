@@ -34,9 +34,12 @@
 <p id="devWarn" class="note warn" hidden></p>
 
 <h2>2. Connect</h2>
-<div class="row">
-  <button type="button" class="btn" id="connect">Connect</button>
-  <span class="muted" id="connState">Plug the device in with a USB data cable, then click Connect and pick its port.</span>
+<div class="conn">
+  <img id="devIcon" class="dev-ic" src="" alt="">
+  <div class="conn-t">
+    <div class="conn-l1"><b id="devName"></b><span id="connStatus" class="conn-st">not connected</span><button type="button" class="btn" id="connect">Connect</button></div>
+    <span class="muted" id="connState">Plug the device in with a USB data cable, then click Connect and pick its port.</span>
+  </div>
 </div>
 
 <h2>3. What do you want to do?</h2>

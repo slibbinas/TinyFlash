@@ -3,6 +3,7 @@
   "name": "TinyMakerWiFi",
   "tagline": "Open WiFi firmware for the TinyMaker MSLA resin printer",
   "image": "img/tinymakerwifi.jpg",
+  "icon": "img/icon-tinymakerwifi.png",
   "chip": "ESP32",
   "flash": {
     "size": "4MB",

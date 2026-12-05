@@ -50,6 +50,9 @@
     $("fallback").innerHTML = (cur.fallbacks || []).length ? "Other ways to flash " + esc(cur.name) + ": " +
       cur.fallbacks.map(function (f) { return '<a href="' + esc(f[1]) + '">' + esc(f[0]) + "</a>"; }).join(" · ") + "." : "";
     document.title = cur.name + " firmware flasher - TinyOwl";
+    $("devIcon").src = cur.icon ? "/" + cur.icon : "";
+    $("devIcon").hidden = !cur.icon;
+    $("devName").textContent = cur.name;
     if (push && location.protocol.indexOf("http") === 0) {
       var u = new URL(location.href);
       u.pathname = "/" + id;
@@ -325,6 +328,17 @@
   var esp = null, dev = null, busy = false, slow = false;
   var IDLE_TEXT = "Plug the device in with a USB data cable, then click Connect and pick its port.";
   var CANCEL = "cancelled";
+  // Connect eilute (J3, V 2026-12-05): [ikona] Vardas · busena · Connect mygtukas arba Disconnect nuoroda toje pacioje
+  // eiluteje - akis nebegioja; ikona pilka, kol neprisijungta. Po ja - #connState: patarimas, detales ar klaida.
+  function connView(on) {
+    $("devIcon").classList.toggle("on", on);
+    var st = $("connStatus");
+    st.textContent = on ? "✓ connected" : "not connected";
+    st.classList.toggle("ok", on);
+    var b = $("connect");
+    b.textContent = on ? "Disconnect" : "Connect";
+    b.className = on ? "dislink" : "btn";
+  }
   function state(t) {
     var el = $("connState"), cls = /^✓/.test(t) ? "ok" : /^✗/.test(t) ? "bad" : "";
     el.textContent = t;
@@ -619,7 +633,7 @@
       return identify();
     }).then(function () {
       setBusy(false);
-      $("connect").textContent = "Disconnect";
+      connView(true);
       showLock();
       recommend();
       labels();
@@ -658,7 +672,7 @@
       dev.fw = w;
       var now = w ? w.text : a ? "unknown build (not a published " + cur.name + " release: an own build or the original firmware)" : "no firmware found";
       log("Partitions: " + dev.parts.map(function (p) { return p.name + "@0x" + p.offset.toString(16); }).join(", ") + "; active app at 0x" + dev.appOffset.toString(16));
-      state("✓ Connected: " + dev.chip + " · " + dev.flashSize.replace("MB", " MB") + " flash · MAC " + dev.mac + " · now: " + now);
+      state(dev.chip + " · " + dev.flashSize.replace("MB", " MB") + " flash · MAC " + dev.mac + " · now: " + now);
       if (w && w.other) throw new Error("This device runs " + w.text + " - pick " + profiles[w.id].name + " above.");
       $("keep").disabled = !!(w && w.vendor);
       if (!w || !w.ours) log("Tip: make a backup before installing - it is the only way back.");
@@ -679,7 +693,7 @@
   function disconnect(reset, note) {
     var d = dev;
     dev = null;
-    $("connect").textContent = "Connect";
+    connView(false);
     $("keep").checked = false; $("keep").disabled = true;
     showLock();
     recommend();
