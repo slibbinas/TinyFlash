@@ -523,7 +523,8 @@
       label = src.name;
       return inspect(src.bytes).then(function (r) {
         var s = describe(r, src.bytes);
-        log("Install " + src.name + ": " + s);
+        // Su „Keep my settings“ irasoma tik programa - pilno atvaizdo „Erases WiFi“ cia netiesa.
+        log("Install " + src.name + ": " + ($("keep").checked ? s.replace(" Erases WiFi and settings.", "") : s));
         if (!r.ok) throw new Error(s);
         if (r.warn && !confirm(s + "\n\nInstall it anyway?")) throw new Error(CANCEL);
         if (!(dev.fw && dev.fw.ours) && !dev.backedUp &&

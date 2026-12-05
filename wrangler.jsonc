@@ -4,6 +4,8 @@
   "name": "tinyflash",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  // Savas domenas: Cloudflare pats sukuria DNS irasa (zona tinyowllabs.com toje pacioje paskyroje).
+  "routes": [{ "pattern": "flash.tinyowllabs.com", "custom_domain": true }],
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
