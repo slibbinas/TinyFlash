@@ -71,7 +71,7 @@
     clearLog();
     clearResult();
     slow = false;
-    state(IDLE_TEXT);
+    state(idleText());
     log("Selected " + cur.name + ".");
     if (buildsMissing[id]) log("Version list of " + cur.name + " is not published yet - versions are shown only for published releases.");
     document.querySelector('input[name="src"][value="release"]').checked = true;
@@ -380,6 +380,7 @@
   // baigus - #result (kas padaryta, kur failai, kitas zingsnis mygtukais). #connState - tik rysio busena.
   var esp = null, dev = null, busy = false, slow = false;
   var IDLE_TEXT = "Plug the device in with a USB data cable, then click Connect and pick its port.";
+  function idleText() { return cur && cur.cables ? cur.cables.connect : IDLE_TEXT; }
   var CANCEL = "cancelled";
   // Connect eilute (K2, V 2026-12-05): mygtukas pirmas kaireje (Connect oranzinis / Disconnect raudonas konturinis),
   // tada [ikona] Vardas · busena; ikona pilka, kol neprisijungta. Po vardu - #connState: patarimas, detales ar klaida.
@@ -714,11 +715,51 @@
     });
   }
 
+  // ESP32 perjungimas i boot rezima per DTR / RTS. esptool-js daro 7 bandymus, pakaitomis su 50 ir 550 ms pauze.
+  // Pirmi du - iprasta esptool-js seka. Toliau poromis pakaitomis: kita tvarka (RTS pirma, tada DTR) ir iprasta.
+  // Windows Chrome abu signalus nustato dviem kvietimais net per viena setSignals (DTR, tada RTS), todel
+  // tarpine busena priklauso nuo tvarkos. tries kaupia, ka lustas issiunte po kiekvieno reset.
+  // ESP32 atpazinimui esptool-js jungiasi antra karta: tada pradedama nuo suveikusios sekos.
+  function bootReset(m, tries) {
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    var first = false;
+    return function (tr, delay) {
+      if (tries.length) { first = tries[tries.length - 1].alt; tries.length = 0; }
+      var usual = new m.ClassicReset(tr, delay), port = tr.device;
+      function rtsFirst() {
+        return port.setSignals({ dataTerminalReady: false, requestToSend: true })
+          .then(function () { return wait(100); })
+          .then(function () { return Promise.all([port.setSignals({ requestToSend: false }), port.setSignals({ dataTerminalReady: true })]); })
+          .then(function () { return wait(delay); })
+          .then(function () { return port.setSignals({ dataTerminalReady: false, requestToSend: false }); });
+      }
+      return { reset: function () {
+        var alt = (Math.floor(tries.length / 2) % 2 === 1) !== first;
+        tr.flushInput();
+        return (alt ? rtsFirst() : usual.reset()).then(function () {
+          var s = Array.from(tr.peek(), function (b) { return String.fromCharCode(b); }).join("");
+          var boot = /boot:(0x[0-9a-f]+)/i.exec(s);
+          tries.push({ alt: alt, how: (alt ? "RTS first" : "standard") + ", " + delay + " ms", bytes: s.length, boot: boot ? boot[1] : "", download: /waiting for download/.test(s) });
+        });
+      } };
+    };
+  }
+  // Ka rodo nepavyke bandymai: zurnalui, kad is jo matytusi, kur luzta.
+  function bootReport(tries) {
+    tries.forEach(function (a, i) {
+      log("Try " + (i + 1) + " (" + a.how + "): " + (a.download ? "boot mode " + a.boot + ", but no answer" : a.boot ? "normal start, boot:" + a.boot : a.bytes ? a.bytes + " bytes, no boot message" : "nothing received"));
+    });
+    if (tries.some(function (a) { return a.download; })) log("The chip enters boot mode but does not answer: the line from the computer to the device does not work.");
+    else if (tries.some(function (a) { return a.boot; })) log("The chip restarts, but normally instead of entering boot mode.");
+    else if (tries.some(function (a) { return a.bytes; })) log("The chip sends data, but no restart was seen.");
+    else log("Nothing was received from the chip after the reset.");
+  }
+
   function connect() {
     if (dev) { disconnect(true); return; }
     if (!cur) { log("Pick your device first."); return; }
     if (!("serial" in navigator)) { log("Web Serial is not available in this browser."); return; }
-    var port, baud = slow ? cur.usb.baudSafe : cur.usb.baud;
+    var port, tries = [], baud = slow ? cur.usb.baudSafe : cur.usb.baud;
     navigator.serial.requestPort().then(function (p) {
       port = p;
       clearLog();
@@ -731,11 +772,12 @@
       return lib();
     }).then(function (m) {
       var transport = new m.Transport(port, false);
-      var loader = new m.ESPLoader({ transport: transport, baudrate: baud, terminal: terminal, serialOptions: { bufferSize: 65536 } });
+      var loader = new m.ESPLoader({ transport: transport, baudrate: baud, terminal: terminal, serialOptions: { bufferSize: 65536 }, resetConstructors: { classicReset: bootReset(m, tries) } });
       dev = { transport: transport, loader: loader, port: port };
       return loader.main();
     }).then(function (chipName) {
       dev.chip = chipName;
+      log("Boot mode entered with the reset: " + tries[tries.length - 1].how + ".");
       return dev.loader.chip.readMac(dev.loader);
     }).then(function (mac) {
       dev.mac = mac;
@@ -756,7 +798,11 @@
       if (!port) { log("No port picked."); return; }
       var msg = e && e.message ? e.message : String(e);
       log("Connection failed: " + msg);
-      if (!slow && /timeout|timed out|sync|Failed to connect|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
+      // Pirmas rysys visada 115200 greiciu, todel letesnis greitis cia nepadetu.
+      if (/Failed to connect with the device/.test(msg)) bootReport(tries);
+      else if (!slow && /timeout|timed out|sync|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
+      // Laidai kalti tik tada, kai is lusto negauta nieko.
+      if (cur.cables && !(dev && dev.chip) && !tries.some(function (a) { return a.bytes; })) { log(cur.cables.error); msg += (/[.!?]$/.test(msg) ? " " : ". ") + cur.cables.error; }
       disconnect(true, "✗ " + msg).then(logError);
     });
   }
@@ -817,7 +863,7 @@
     if (d && reset) p = hardReset(d.transport).catch(function (e) { log("Reset failed: " + e.message + " - switch the device off and on."); });
     return p.then(function () { return d ? d.transport.disconnect().catch(function () {}) : null; }).then(function () {
       setBusy(false);
-      state(note || IDLE_TEXT);
+      state(note || idleText());
       if (reset && d) log("Disconnected, the device restarts normally.");
     });
   }
