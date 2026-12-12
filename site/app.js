@@ -738,7 +738,7 @@
         tr.flushInput();
         return (alt ? rtsFirst() : usual.reset()).then(function () {
           var s = Array.from(tr.peek(), function (b) { return String.fromCharCode(b); }).join("");
-          var boot = /boot:(0x[0-9a-f]+)/i.exec(s);
+          var boot = /boot:(0x[0-9a-f]{1,2})/i.exec(s);
           tries.push({ alt: alt, how: (alt ? "RTS first" : "standard") + ", " + delay + " ms", bytes: s.length, boot: boot ? boot[1] : "", download: /waiting for download/.test(s) });
         });
       } };
@@ -755,6 +755,10 @@
     else log("Nothing was received from the chip after the reset.");
   }
 
+  // Kiek kartu is viso jungiamasi vienu Connect. 2026-12-12 viena T1 Pro boot rezimo nepasieke per 7 bandymus,
+  // o perkrovus ir is naujo atidarius prievada prisijunge is karto.
+  var ROUNDS = 3;
+
   function connect() {
     if (dev) { disconnect(true); return; }
     if (!cur) { log("Pick your device first."); return; }
@@ -770,11 +774,23 @@
       setBusy(true);
       state("Connecting…");
       return lib();
-    }).then(function (m) {
+    }).then(function open(m, round) {
+      round = round || 1;
+      tries = [];
       var transport = new m.Transport(port, false);
       var loader = new m.ESPLoader({ transport: transport, baudrate: baud, terminal: terminal, serialOptions: { bufferSize: 65536 }, resetConstructors: { classicReset: bootReset(m, tries) } });
       dev = { transport: transport, loader: loader, port: port };
-      return loader.main();
+      return loader.main().catch(function (e) {
+        if (!/Failed to connect with the device/.test(e && e.message)) throw e;
+        bootReport(tries);
+        if (round === ROUNDS) throw e;
+        log("No connection yet - restarting the device and trying again (" + (round + 1) + " of " + ROUNDS + ").");
+        state("Connecting… attempt " + (round + 1) + " of " + ROUNDS);
+        return hardReset(transport).catch(function () {})
+          .then(function () { return transport.disconnect(); }).catch(function () {})
+          .then(function () { return new Promise(function (r) { setTimeout(r, 1500); }); })
+          .then(function () { return open(m, round + 1); });
+      });
     }).then(function (chipName) {
       dev.chip = chipName;
       log("Boot mode entered with the reset: " + tries[tries.length - 1].how + ".");
@@ -799,8 +815,7 @@
       var msg = e && e.message ? e.message : String(e);
       log("Connection failed: " + msg);
       // Pirmas rysys visada 115200 greiciu, todel letesnis greitis cia nepadetu.
-      if (/Failed to connect with the device/.test(msg)) bootReport(tries);
-      else if (!slow && /timeout|timed out|sync|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
+      if (!slow && !/Failed to connect with the device/.test(msg) && /timeout|timed out|sync|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
       // Laidai kalti tik tada, kai is lusto negauta nieko.
       if (cur.cables && !(dev && dev.chip) && !tries.some(function (a) { return a.bytes; })) { log(cur.cables.error); msg += (/[.!?]$/.test(msg) ? " " : ". ") + cur.cables.error; }
       disconnect(true, "✗ " + msg).then(logError);
