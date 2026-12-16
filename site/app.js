@@ -80,6 +80,9 @@
     drawPicker();
     $("devWarn").hidden = !cur.warning;
     $("devWarn").textContent = cur.warning || "";
+    var qs = cur.quickstart;
+    $("devQs").hidden = !qs;
+    $("devQs").innerHTML = qs ? "New to " + esc(cur.name) + '? <a href="' + esc(qs.url) + '">' + esc(qs.label) + " ›</a>" : "";
     document.querySelectorAll(".fsz").forEach(function (e) { e.textContent = cur.flash.size.replace("MB", " MB"); });
     $("fallback").innerHTML = (cur.fallbacks || []).length ? "Other ways to flash " + esc(cur.name) + ": " +
       cur.fallbacks.map(function (f) { return '<a href="' + esc(f[1]) + '">' + esc(f[0]) + "</a>"; }).join(" · ") + "." : "";
