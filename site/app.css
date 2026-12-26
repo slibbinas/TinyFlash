@@ -159,7 +159,7 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .boot p { margin: 8px 0; }
 .boot ol { margin: 8px 0; padding-left: 22px; }
 .boot li { margin: 10px 0; }
-.boot .btn2:disabled { opacity: .45; cursor: not-allowed; }
+.boot .btn { margin-top: 8px; }
 
 /* Kopijavimo atsakymas ant mygtuko - 2 s. */
 .btn2.copied { border-color: var(--ok); color: var(--ok); }
