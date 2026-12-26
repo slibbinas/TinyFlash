@@ -19,6 +19,7 @@
     "connect": "Connect both USB-C cables and don't mix them up: the lower one is power, the upper one is data to the computer. Then click Connect and pick its port.",
     "error": "Check that both USB-C cables are in the right place: lower = power, upper = data."
   },
+  "bootTool": "tools/tinylaser-boot.cmd",
   "releases": {
     "repo": "slibbinas/TinyLaser",
     "full": {

@@ -43,6 +43,16 @@
     <span class="muted" id="connState">Plug the device in with a USB data cable, then click Connect and pick its port.</span>
   </div>
 </div>
+<details id="bootHelp" class="boot" hidden>
+  <summary>Connect fails every time? Use the boot helper (Windows)</summary>
+  <p>Some boards don't enter boot mode from a browser. A small Windows helper does it instead. It writes nothing to the device.</p>
+  <ol>
+    <li><a id="bootTool" href="" download>Download the boot helper</a><br>Keep the cables in and open the file. If Windows warns about it, choose to run it anyway.</li>
+    <li>Wait until its window says <b>Done: the engraver is in boot mode.</b></li>
+    <li>Come back here and connect: <button type="button" class="btn2" id="bootConnect">Connect in boot mode</button></li>
+  </ol>
+  <p class="muted">Run the helper again before every new connection.</p>
+</details>
 
 <h2>3. What do you want to do?</h2>
 <p id="lock" class="lock">Connect your device first. Then you can back it up, install firmware or restore a backup.</p>

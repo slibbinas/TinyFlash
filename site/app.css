@@ -151,6 +151,16 @@ select, input[type="file"] { font: inherit; color: var(--fg); background: var(--
 .conn-t { flex: 1; }
 @media (max-width: 520px) { .conn { flex-wrap: wrap; } .conn > #connect { order: 3; width: 100%; } }
 
+/* Pagalba plokstems, kurios i boot rezima per narsykle nepereina: suskleista, nepavykus prisijungti atsidaro pati. */
+.boot { margin: 14px 0 0; font-size: 15px; }
+.boot[open] { border-left: 3px solid var(--accent); background: var(--soft); border-radius: 8px; padding: 10px 14px; }
+.boot summary { cursor: pointer; color: var(--muted); }
+.boot[open] summary { color: var(--fg); font-weight: 600; }
+.boot p { margin: 8px 0; }
+.boot ol { margin: 8px 0; padding-left: 22px; }
+.boot li { margin: 10px 0; }
+.boot .btn2:disabled { opacity: .45; cursor: not-allowed; }
+
 /* Kopijavimo atsakymas ant mygtuko - 2 s. */
 .btn2.copied { border-color: var(--ok); color: var(--ok); }
 .btn2.copyfail { border-color: var(--bad); color: var(--bad); }

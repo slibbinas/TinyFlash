@@ -87,6 +87,9 @@
     $("fallback").innerHTML = (cur.fallbacks || []).length ? "Other ways to flash " + esc(cur.name) + ": " +
       cur.fallbacks.map(function (f) { return '<a href="' + esc(f[1]) + '">' + esc(f[0]) + "</a>"; }).join(" · ") + "." : "";
     document.title = cur.name + " firmware flasher - TinyOwl";
+    $("bootHelp").hidden = !cur.bootTool;
+    $("bootHelp").open = false;
+    if (cur.bootTool) $("bootTool").href = "/" + cur.bootTool;
     $("devIcon").src = cur.icon ? "/" + cur.icon : "";
     $("devIcon").hidden = !cur.icon;
     $("devName").textContent = cur.name;
@@ -466,6 +469,7 @@
     busy = b;
     keepAwake(b);
     $("connect").disabled = b;
+    $("bootConnect").disabled = b || !!dev;
     $("pick").querySelectorAll("button").forEach(function (x) { x.disabled = b || !!dev; });
     lockButtons();
     document.querySelectorAll(".tabs button").forEach(function (x) { x.disabled = b && x.getAttribute("aria-selected") !== "true"; });
@@ -762,7 +766,8 @@
   // o perkrovus ir is naujo atidarius prievada prisijunge is karto.
   var ROUNDS = 3;
 
-  function connect() {
+  // ready: lusta i boot rezima jau perjunge atskira programele (profilio bootTool), tad jungiamasi be reset.
+  function connect(ready) {
     if (dev) { disconnect(true); return; }
     if (!cur) { log("Pick your device first."); return; }
     if (!("serial" in navigator)) { log("Web Serial is not available in this browser."); return; }
@@ -770,7 +775,7 @@
     navigator.serial.requestPort().then(function (p) {
       port = p;
       clearLog();
-      log(cur.name + ": connecting" + (slow ? " at the slower " + baud + " baud" : "") + ".");
+      log(cur.name + ": connecting" + (ready ? " in boot mode, without a reset" : "") + (slow ? " at the slower " + baud + " baud" : "") + ".");
       // Kopiju sarasas zymi „this device“ pagal prijungto MAC - naujam prisijungimui ji reikia rinkti is naujo.
       bkChosen = null; $("bkList").hidden = true; $("bkList").innerHTML = ""; $("bkCheck").textContent = ""; $("bkFiles").value = ""; bkSeq++; bkOk = null;
       clearResult();
@@ -783,8 +788,8 @@
       var transport = new m.Transport(port, false);
       var loader = new m.ESPLoader({ transport: transport, baudrate: baud, terminal: terminal, serialOptions: { bufferSize: 65536 }, resetConstructors: { classicReset: bootReset(m, tries) } });
       dev = { transport: transport, loader: loader, port: port };
-      return loader.main().catch(function (e) {
-        if (!/Failed to connect with the device/.test(e && e.message)) throw e;
+      return loader.main(ready ? "no_reset" : "default_reset").catch(function (e) {
+        if (ready || !/Failed to connect with the device/.test(e && e.message)) throw e;
         bootReport(tries);
         if (round === ROUNDS) throw e;
         log("No connection yet - restarting the device and trying again (" + (round + 1) + " of " + ROUNDS + ").");
@@ -796,7 +801,7 @@
       });
     }).then(function (chipName) {
       dev.chip = chipName;
-      log("Boot mode entered with the reset: " + tries[tries.length - 1].how + ".");
+      if (!ready) log("Boot mode entered with the reset: " + tries[tries.length - 1].how + ".");
       return dev.loader.chip.readMac(dev.loader);
     }).then(function (mac) {
       dev.mac = mac;
@@ -810,6 +815,7 @@
     }).then(function () {
       setBusy(false);
       connView(true);
+      $("bootHelp").open = false;
       showLock();
       recommend();
       labels();
@@ -819,8 +825,10 @@
       log("Connection failed: " + msg);
       // Pirmas rysys visada 115200 greiciu, todel letesnis greitis cia nepadetu.
       if (!slow && !/Failed to connect with the device/.test(msg) && /timeout|timed out|sync|serial data stream|No serial data/i.test(msg)) { slow = true; msg += " - click Connect again, the next try uses the slower " + cur.usb.baudSafe + " baud."; }
+      if (cur.bootTool && !(dev && dev.chip)) $("bootHelp").open = true;
+      if (ready && /Failed to connect with the device/.test(msg)) msg = "The device is not in boot mode. Run the boot helper again, then click Connect in boot mode.";
       // Laidai kalti tik tada, kai is lusto negauta nieko.
-      if (cur.cables && !(dev && dev.chip) && !tries.some(function (a) { return a.bytes; })) { log(cur.cables.error); msg += (/[.!?]$/.test(msg) ? " " : ". ") + cur.cables.error; }
+      else if (cur.cables && !(dev && dev.chip) && !tries.some(function (a) { return a.bytes; })) { log(cur.cables.error); msg += (/[.!?]$/.test(msg) ? " " : ". ") + cur.cables.error; }
       disconnect(true, "✗ " + msg).then(logError);
     });
   }
@@ -976,7 +984,8 @@
     $("keep").addEventListener("change", labels);
     $("bkDir").addEventListener("click", chooseBackupFolder);
     if (!window.showDirectoryPicker) { $("bkDir").hidden = true; $("bkPick").hidden = false; }
-    $("connect").addEventListener("click", connect);
+    $("connect").addEventListener("click", function () { connect(); });
+    $("bootConnect").addEventListener("click", function () { connect(true); });
     $("bkBtn").addEventListener("click", backup);
     $("inBtn").addEventListener("click", install);
     $("rsBtn").addEventListener("click", restore);
